@@ -787,6 +787,31 @@ function initializeDatabase() {
         )
       `);
 
+      // School identity is an opt-in label owned by a verified teacher account;
+      // championships name that teacher's active classes instead of adding a school entity.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS teacher_schools (
+          teacher_id INTEGER PRIMARY KEY,
+          label TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+      database.run(`
+        CREATE TABLE IF NOT EXISTS school_championships (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          teacher_id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          class_names TEXT NOT NULL,
+          starts_at DATETIME NOT NULL,
+          ends_at DATETIME NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE (teacher_id, title, starts_at),
+          FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+
       // Shared state for SSE and rate limits: any backend instance using this
       // database sees the same events and request counters.
       database.run(`

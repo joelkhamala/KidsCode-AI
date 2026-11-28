@@ -14,6 +14,7 @@ const { createSocialRouter, createParentSocialRouter } = require('./social');
 const { createDuelRouter } = require('./duel');
 const { createMissionsRouter } = require('./missions');
 const { createClassCompetitionsRouter } = require('./class-competitions');
+const { createLeaguesRouter, createTeacherSchoolRouter, createSchoolChampionshipsRouter } = require('./leagues');
 const { createAdultRouter, createCertificateVerifyRouter, ensureReady: ensureAdultCourse } = require('./adult');
 const aiEngine = require('./ai');
 const parentSupport = require('./parent-support');
@@ -3038,6 +3039,9 @@ app.post('/api/analytics/events', rateLimit({ prefix: 'analytics', max: 300 }), 
 app.use('/api/duels', rateLimit({ prefix: 'duels', max: 300 }), createDuelRouter({ authenticateToken }));
 app.use('/api/missions', rateLimit({ prefix: 'missions', max: 300 }), createMissionsRouter({ authenticateToken }));
 app.use('/api/teacher/competitions', rateLimit({ prefix: 'competitions', max: 300 }), authenticateToken, requireTeacherAccount, createClassCompetitionsRouter());
+app.use('/api/leagues', rateLimit({ prefix: 'leagues', max: 300 }), authenticateToken, requireChildAccount, createLeaguesRouter());
+app.use('/api/teacher/school', rateLimit({ prefix: 'teacher-school', max: 300 }), authenticateToken, requireTeacherAccount, createTeacherSchoolRouter());
+app.use('/api/teacher/championships', rateLimit({ prefix: 'championships', max: 300 }), authenticateToken, requireTeacherAccount, createSchoolChampionshipsRouter());
 app.use('/api/social', createSocialRouter({ authenticateToken }));
 // Parents: see their child's friends, remove one, switch friends/sharing on or off.
 app.use('/api/parent/social', createParentSocialRouter({ authenticateToken, requireParentAccount }));

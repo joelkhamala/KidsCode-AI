@@ -19,7 +19,7 @@ const sqlTime = (v) => {
   return Number.isFinite(ms) ? new Date(ms).toISOString().replace('T', ' ').slice(0, 19) : null;
 };
 
-const STANDINGS_SQL = `
+const standingsSql = (classCount) => `
   SELECT u.id AS studentId, COALESCE(NULLIF(u.display_name, ''), u.username) AS displayName,
     (SELECT COUNT(*) FROM duel_payouts dp JOIN duel_matches dm ON dm.id = dp.match_id
       WHERE dp.user_id = u.id AND dm.status = 'finished' AND dm.finished_at BETWEEN ? AND ?) AS duels,
@@ -33,8 +33,14 @@ const STANDINGS_SQL = `
       WHERE mc.user_id = u.id AND mc.claimed_at BETWEEN ? AND ?) AS xp
   FROM users u
   JOIN teacher_student_relationships tsr ON tsr.student_id = u.id
-  WHERE tsr.teacher_id = ? AND tsr.class_name = ? AND tsr.status = 'active' AND u.account_type = 'child'
+  WHERE tsr.teacher_id = ? AND tsr.class_name IN (${new Array(classCount).fill('?').join(', ')}) AND tsr.status = 'active' AND u.account_type = 'child'
+  GROUP BY u.id
   ORDER BY xp DESC, studentId ASC`;
+
+async function standingsForClasses({ teacherId, classes, startsAt, endsAt }) {
+  const range = [startsAt, endsAt];
+  return all(standingsSql(classes.length), [...range, ...range, ...range, ...range, ...range, teacherId, ...classes]);
+}
 
 function createClassCompetitionsRouter() {
   const router = express.Router();
@@ -86,8 +92,9 @@ function createClassCompetitionsRouter() {
     const id = Number(req.params.id);
     const comp = await get('SELECT * FROM class_competitions WHERE id = ? AND teacher_id = ?', [id, req.user.id]);
     if (!comp) throw fail(404, 'Competition not found.', 'competition_not_found');
-    const range = [comp.starts_at, comp.ends_at];
-    const standings = await all(STANDINGS_SQL, [...range, ...range, ...range, ...range, ...range, req.user.id, comp.class_name]);
+    const standings = await standingsForClasses({
+      teacherId: req.user.id, classes: [comp.class_name], startsAt: comp.starts_at, endsAt: comp.ends_at,
+    });
     res.json({
       competition: {
         id: comp.id, title: comp.title, className: comp.class_name,
@@ -100,4 +107,4 @@ function createClassCompetitionsRouter() {
   return router;
 }
 
-module.exports = { createClassCompetitionsRouter };
+module.exports = { createClassCompetitionsRouter, standingsForClasses };

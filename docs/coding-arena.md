@@ -93,6 +93,11 @@ Missions use the same child JWT under `/api/missions`: `GET /` returns the curre
 period keys, goal definitions, derived progress and claim state; `POST /:id/claim`
 awards XP once for that goal and period (`409 mission_locked` before the target,
 `409 mission_claimed` on replay). Guests get `401` and adults get `403`.
+
+The child-only `GET /api/leagues/current` returns the current UTC month's Arena
+standings from existing duel payouts, with display-only promotion tiers. It never
+writes ratings or badges.
+
 | `GET` | `/cosmetics` | Catalogue, owned items, equipped item and coin/gem balance. |
 | `POST` | `/cosmetics/:id/buy` | Buy a cosmetic once; charges the chosen currency in a transaction. |
 | `POST` | `/cosmetics/:id/equip` | Equip an owned cosmetic; replaces the previous look. |
@@ -204,12 +209,13 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 83 tests pass, including arena tests for quick and private friend matches,
+Backend: 85 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
 participant-only replay, cosmetic purchase/equip guards, deterministic daily play,
 AI practice answer-key secrecy, 2v2 friend-team authorization, eight-player bracket
-advancement, once-per-period mission claims and class-scoped competition standings.
+advancement, once-per-period mission claims, class-scoped competition standings,
+read-only seasonal leagues and teacher-managed school championships.
 
 Browser smoke tests covered:
 
@@ -237,3 +243,6 @@ Browser smoke tests covered:
 - Missions: the Arena card listed five goals with disabled claim buttons at 0 progress;
   after a lesson was completed, the daily lesson claim enabled, awarded 20 XP and changed
   to "Claimed" with no console errors.
+- Leagues and school championships: the Arena card showed the current month's standings
+  and tier; a teacher saved a school label, created a championship for an active class,
+  and opened its standings. The console stayed clean.

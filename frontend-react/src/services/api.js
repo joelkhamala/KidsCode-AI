@@ -273,6 +273,11 @@ export const missionAPI = {
   claim: (id) => api.post(`/missions/${id}/claim`),
 };
 
+// Seasonal leagues are read-only; tiers never change permanent Arena ratings.
+export const leagueAPI = {
+  current: () => api.get('/leagues/current'),
+};
+
 // ---------------------------------------------------------------------------
 // Adult learners - a separate cookie so an adult session and a children's
 // session can coexist in the same browser.
@@ -425,6 +430,11 @@ export const teacherAPI = {
   competitions: () => api.get('/teacher/competitions'),
   createCompetition: (data) => api.post('/teacher/competitions', data),
   competitionStandings: (id) => api.get(`/teacher/competitions/${id}/standings`),
+  getSchool: () => api.get('/teacher/school'),
+  setSchool: (label) => api.put('/teacher/school', { label }),
+  championships: () => api.get('/teacher/championships'),
+  createChampionship: (data) => api.post('/teacher/championships', data),
+  championshipStandings: (id) => api.get(`/teacher/championships/${id}/standings`),
   resolveStudent: (enrollmentCode) => api.post('/teacher/students/resolve', { enrollmentCode }),
   enrollStudent: (studentId, className, enrollmentCode) =>
     api.post('/teacher/students/enroll', { studentId, className, enrollmentCode }),

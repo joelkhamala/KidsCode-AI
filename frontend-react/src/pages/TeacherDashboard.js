@@ -9,6 +9,7 @@ import { LearnerCard, LearnerDetail, activityStatus } from '../components/Learne
 import TeacherApprovalQueue from '../components/TeacherApprovalQueue';
 import TeacherSettings from '../components/TeacherSettings';
 import TeacherCompetitions from '../components/TeacherCompetitions';
+import TeacherChampionships from '../components/TeacherChampionships';
 
 const TeacherDashboard = () => {
   const navigate = useNavigate();
@@ -284,7 +285,10 @@ const TeacherDashboard = () => {
       ) : activeTab === 'insights' ? (
         <ClassInsights />
       ) : activeTab === 'competitions' ? (
-        <TeacherCompetitions students={students} />
+        <div className="space-y-5">
+          <TeacherCompetitions students={students} />
+          <TeacherChampionships students={students} />
+        </div>
       ) : activeTab === 'settings' ? (
         <TeacherSettings onUnreadChange={setUnreadCount} />
       ) : (
