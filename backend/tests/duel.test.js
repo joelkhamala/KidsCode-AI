@@ -512,12 +512,81 @@ test('2v2 team battle requires friends, hides opponents and pays four players on
   assert.ok(replay.attempts.every((x) => x.userId === b.id), 'a teammate only replays their own work');
 });
 
-test('badge catalogue describes friend wins and marks future badges as coming soon', async () => {
+test('8-player bracket advances once, stays private and awards the champion badge', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((x) => `arena_tour_${x}`);
+  const users = {};
+  for (const name of names) users[name] = await child(name);
+  const outsider = await child('arena_tour_outside');
+  const a = users[names[0]];
+  const [b, c, d, e, f, g, h] = names.slice(1).map((n) => users[n]);
+  const byId = new Map(Object.values(users).map((u) => [u.id, u]));
+  const body = { mode: 'code_race', difficulty: 'easy' };
+
+  assert.equal((await http('POST', '/api/duels/tournaments', body)).status, 401, 'guests cannot start tournaments');
+  const created = await http('POST', '/api/duels/tournaments', body, a.token);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = created.body.tournamentId;
+  assert.equal((await http('POST', '/api/duels/tournaments', body, a.token)).status, 409, 'one open tournament per child');
+
+  let entered;
+  for (const user of [b, c, d, e, f, g, h]) {
+    entered = await http('POST', `/api/duels/tournaments/${id}/enter`, null, user.token);
+    assert.equal(entered.status, 200, JSON.stringify(entered.body));
+  }
+  assert.equal(entered.body.status, 'active', 'the bracket starts when eight children enter');
+  assert.equal((await http('POST', `/api/duels/tournaments/${id}/enter`, null, a.token)).status, 409, 'no double entry');
+  assert.equal((await http('GET', `/api/duels/tournaments/${id}`, null, outsider.token)).status, 403, 'bracket state is private to entrants');
+  assert.ok((await http('GET', '/api/duels/tournaments', null, outsider.token)).body.tournaments.some((t) => t.id === id));
+
+  const state = async () => (await http('GET', `/api/duels/tournaments/${id}`, null, a.token)).body.tournament;
+  const first = await state();
+  assert.equal(first.players.length, 8);
+  assert.equal(first.rounds.length, 3);
+  assert.equal(first.rounds[0].matches.length, 4);
+  assert.ok(first.rounds[1].matches.every((m) => m.matchId === null), 'later rounds wait for winners');
+  assert.equal((await http('GET', `/api/duels/${first.rounds[0].matches[1].matchId}/challenge`, null, a.token)).status, 403, 'a child cannot join a bracket match they are not in');
+  const ownMatch = (await http('GET', `/api/duels/${first.rounds[0].matches[0].matchId}`, null, a.token)).body.match;
+  assert.equal(ownMatch.isTournament, true);
+  assert.equal(ownMatch.tournamentId, id);
+
+  const other = await http('POST', '/api/duels/tournaments', body, outsider.token);
+  assert.equal(other.status, 201);
+  assert.equal((await http('POST', `/api/duels/tournaments/${other.body.tournamentId}/enter`, null, a.token)).status, 409, 'an entrant cannot join a second tournament');
+
+  const rounds = [[a, c, e, g], [a, e], [a]];
+  for (let round = 1; round <= 3; round += 1) {
+    const bracket = await state();
+    const matches = bracket.rounds[round - 1].matches;
+    for (const [slot, match] of matches.entries()) {
+      const winner = rounds[round - 1][slot];
+      const loserId = match.player1Id === winner.id ? match.player2Id : match.player1Id;
+      const loser = byId.get(loserId);
+      const challenge = (await http('GET', `/api/duels/${match.matchId}/challenge`, null, winner.token)).body.challenge;
+      assert.equal((await http('POST', `/api/duels/${match.matchId}/submit`, { code: 'function solve(){}', final: true }, loser.token)).status, 200);
+      const finished = await http('POST', `/api/duels/${match.matchId}/submit`, { code: SOLUTIONS[challenge.title], final: true }, winner.token);
+      assert.equal(finished.body.match.status, 'finished', JSON.stringify(finished.body));
+    }
+    const advanced = await state();
+    assert.deepEqual(advanced.rounds[round - 1].matches.map((m) => m.winnerId), rounds[round - 1].map((u) => u.id));
+  }
+
+  const final = await state();
+  assert.equal(final.status, 'finished');
+  assert.equal(final.winnerId, a.id);
+  assert.equal(final.rounds[2].matches[0].winnerId, a.id);
+  const champion = await dbGet('SELECT user_id FROM user_achievements WHERE achievement_id = 110 AND user_id = ?', [a.id]);
+  assert.equal(champion?.user_id, a.id, 'the tournament winner earns badge 110 once');
+  const runnerUp = await dbGet('SELECT user_id FROM user_achievements WHERE achievement_id = 110 AND user_id = ?', [e.id]);
+  assert.equal(runnerUp, undefined, 'the runner-up does not earn the tournament badge');
+});
+
+test('badge catalogue advertises the playable tournament badge', async () => {
   const { token } = await child('arena_badge_catalogue');
   const res = await http('GET', '/api/duels/modes', null, token);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const badges = new Map(res.body.achievements.map((b) => [b.id, b]));
   assert.match(badges.get(105).description, /coming soon/i, 'AI referee badge is not presented as playable');
   assert.match(badges.get(108).description, /friend/i, 'Team Player description matches how it is earned');
-  assert.match(badges.get(110).description, /coming soon/i, 'tournament badge is not presented as playable');
+  assert.match(badges.get(110).description, /tournament/i, 'Tournament Champion describes real play');
+  assert.doesNotMatch(badges.get(110).description, /coming soon/i, 'tournament badge is playable');
 });

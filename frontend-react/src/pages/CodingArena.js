@@ -10,6 +10,7 @@ import ReplayDialog from '../components/duel/ReplayDialog';
 import DailyChallenge from '../components/duel/DailyChallenge';
 import AIPractice from '../components/duel/AIPractice';
 import TeamBattle from '../components/duel/TeamBattle';
+import Tournaments from '../components/duel/Tournaments';
 import { LearnerInsights } from '../components/ai/LearnerInsights';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
@@ -192,6 +193,15 @@ const CodingArena = () => {
     setBusy(false);
   };
 
+  const openTournamentMatch = async (id) => {
+    setBusy(true);
+    setNotice(null);
+    setMatchId(id);
+    await refreshMatch(id);
+    setTab('arena');
+    setBusy(false);
+  };
+
   const openInvite = async (friendId) => {
     setBusy(true);
     setNotice(null);
@@ -329,6 +339,10 @@ const CodingArena = () => {
                 onDecline={(id) => answerInvite(id, false)}
               />
               <TeamBattle friends={friends} mode={mode} difficulty={difficulty} busy={busy} onStart={startTeam} />
+              <Tournaments
+                mode={mode} difficulty={difficulty} busy={busy} currentUserId={currentUser?.id}
+                onPlay={openTournamentMatch}
+              />
             </>
           )}
           {(matchId || match) && (
@@ -336,7 +350,7 @@ const CodingArena = () => {
               match={match} challenge={challenge} challengeLoading={challengeLoading} busy={busy} notice={notice}
               onSubmit={submit} onLeave={leave}
               onRematch={() => {
-                if (match?.isDaily || match?.isTeam) return setReplayId(match.id);
+                if (match?.isDaily || match?.isTeam || match?.isTournament) return setReplayId(match.id);
                 const friendId = match?.format === 'friend' ? match.opponent?.id : null;
                 localStorage.removeItem(MATCH_KEY);
                 setMatchId(null);

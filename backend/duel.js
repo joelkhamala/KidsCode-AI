@@ -30,6 +30,8 @@ const DURATIONS = { easy: 180, medium: 240, hard: 300 };
 const MAX_ATTEMPTS = 3;
 const QUEUE_WINDOW_MINUTES = 2;
 const INVITE_WINDOW_MINUTES = 10;
+const TOURNAMENT_SIZE = 8;
+const TOURNAMENT_ROUNDS = 3;
 const RATING_K = 32;
 const RANKS = [
   [1550, 'Code Legend'], [1400, 'Code Master'], [1300, 'Code Wizard'],
@@ -54,7 +56,7 @@ const BADGES = [
   [107, 'Comeback Champion', 'Win after a weak first attempt.', '🔥', 50],
   [108, 'Team Player', 'Win a duel against a friend.', '🤝', 40],
   [109, 'Consistency King', 'Play 5 duels and win 3.', '👑', 70],
-  [110, 'Tournament Champion', 'Coming soon - knockout tournaments.', '🥇', 100],
+  [110, 'Tournament Champion', 'Win an eight-player Coding Arena tournament.', '🥇', 100],
   [111, 'Master Debugger', 'Score 90+ in Bug Busters.', '🔧', 60],
 ];
 
@@ -425,6 +427,7 @@ async function viewOf(m, userId) {
   const payout = mine ? await get('SELECT * FROM duel_payouts WHERE match_id = ? AND user_id = ?', [m.id, userId]) : null;
   const cosmetic = await get('SELECT item_id FROM duel_cosmetic_equipped WHERE user_id = ?', [userId]);
   const daily = await get('SELECT day FROM duel_daily_plays WHERE match_id = ?', [m.id]);
+  const tournament = await get('SELECT tournament_id FROM duel_tournament_matches WHERE match_id = ?', [m.id]);
   const connected = (p) => !!p && !!p.last_seen_at && Date.now() - Date.parse(p.last_seen_at.replace(' ', 'T') + 'Z') < 25000;
   const myTeam = teamMembers.find((x) => x.user_id === Number(userId))?.team || null;
   const winningTeam = teamMembers.find((x) => x.user_id === winner)?.team || null;
@@ -432,6 +435,7 @@ async function viewOf(m, userId) {
   return {
     id: m.id, mode: m.mode, modeName: MODES[m.mode] ? MODES[m.mode].name : m.mode,
     cosmetic: cosmetic?.item_id || null, isDaily: !!daily, dailyDay: daily?.day || null,
+    isTournament: !!tournament, tournamentId: tournament?.tournament_id || null,
     isTeam: teamMembers.length > 0, team: myTeam,
     teamScore: teamMembers.length && finished ? teamTotals(ps, teamMembers)[myTeam] : null,
     players: teamMembers.length ? ps.map((p) => ({
@@ -514,6 +518,7 @@ async function finalize(matchId, reason) {
   }
 
   const winningTeam = teamMembers.find((x) => x.user_id === winner)?.team || null;
+  const advanced = { started: [] };
   await run('BEGIN IMMEDIATE');
   try {
     const updated = await run(
@@ -623,13 +628,159 @@ async function finalize(matchId, reason) {
       }
       if (badgeXp) await run('UPDATE users SET xp = xp + ? WHERE id = ?', [badgeXp, p.user_id]);
     }
+    advanced.started = (await advanceTournament(matchId, winner)).started;
     await run('COMMIT');
   } catch (err) {
     await run('ROLLBACK').catch(() => {});
     throw err;
   }
   broadcast(matchId, { kind: 'finished', matchId, status: 'finished', winner });
+  for (const nextId of advanced.started) broadcast(nextId, { kind: 'joined', matchId: nextId, status: 'active' });
   return get('SELECT * FROM duel_matches WHERE id = ?', [matchId]);
+}
+
+async function assertTournamentAvailable(userId) {
+  const current = await get(
+    `SELECT t.id FROM duel_tournament_players p
+     JOIN duel_tournaments t ON t.id = p.tournament_id
+     WHERE p.user_id = ? AND t.status IN ('open', 'active') LIMIT 1`, [userId],
+  );
+  if (current) throw fail(409, 'Finish your tournament before entering another.', 'tournament_in_progress');
+}
+
+async function tournamentPlayers(tournamentId) {
+  return all(
+    `SELECT p.user_id, p.seed, u.display_name, u.username FROM duel_tournament_players p
+     JOIN users u ON u.id = p.user_id WHERE p.tournament_id = ? ORDER BY p.seed`, [tournamentId],
+  );
+}
+
+async function bracketView(tournamentId) {
+  const t = await get('SELECT * FROM duel_tournaments WHERE id = ?', [tournamentId]);
+  if (!t) throw fail(404, 'Tournament not found.', 'tournament_not_found');
+  const players = await tournamentPlayers(tournamentId);
+  const rows = await all(
+    `SELECT tm.round, tm.slot, tm.match_id, tm.player1_id, tm.player2_id, tm.winner_id, m.status AS match_status
+     FROM duel_tournament_matches tm LEFT JOIN duel_matches m ON m.id = tm.match_id
+     WHERE tm.tournament_id = ? ORDER BY tm.round, tm.slot`, [tournamentId],
+  );
+  const nameOf = (id) => {
+    const p = players.find((x) => x.user_id === id);
+    return p ? (p.display_name || p.username) : null;
+  };
+  const rounds = [];
+  for (let round = 1; round <= TOURNAMENT_ROUNDS; round += 1) {
+    rounds.push({
+      round,
+      matches: rows.filter((r) => r.round === round).map((r) => ({
+        slot: r.slot, matchId: r.match_id || null, status: r.match_status || null,
+        player1Id: r.player1_id || null, player2Id: r.player2_id || null, winnerId: r.winner_id || null,
+        player1: nameOf(r.player1_id), player2: nameOf(r.player2_id),
+      })),
+    });
+  }
+  return {
+    id: t.id, mode: t.mode, difficulty: t.difficulty, status: t.status, winnerId: t.winner_id || null,
+    players: players.map((p) => ({ id: p.user_id, name: p.display_name || p.username, seed: p.seed })),
+    rounds,
+  };
+}
+
+async function createTournamentDuel(tournamentId, mode, difficulty, round, slot, player1Id, player2Id) {
+  const seed = tournamentId * 10000 + round * 100 + slot;
+  const inserted = await run(
+    `INSERT INTO duel_matches (mode, difficulty, format, status, challenge_json, created_by, starts_at, ends_at)
+     VALUES (?, ?, 'quick', 'active', ?, ?, datetime('now'), datetime('now', ?))`,
+    [mode, difficulty, JSON.stringify(buildChallenge(mode, difficulty, seed)), player1Id, `+${DURATIONS[difficulty]} seconds`],
+  );
+  const matchId = inserted.lastID;
+  for (const userId of [player1Id, player2Id]) {
+    await run(
+      "INSERT INTO duel_participants (match_id, user_id, ready_at, last_seen_at) VALUES (?, ?, datetime('now'), datetime('now'))",
+      [matchId, userId],
+    );
+  }
+  await run(
+    'UPDATE duel_tournament_matches SET match_id = ? WHERE tournament_id = ? AND round = ? AND slot = ? AND match_id IS NULL',
+    [matchId, tournamentId, round, slot],
+  );
+  return matchId;
+}
+
+async function startBracket(tournamentId) {
+  const t = await get('SELECT * FROM duel_tournaments WHERE id = ?', [tournamentId]);
+  const players = await tournamentPlayers(tournamentId);
+  if (!t || players.length !== TOURNAMENT_SIZE) throw fail(409, 'The tournament is not full.', 'tournament_not_full');
+  for (let round = 1; round <= TOURNAMENT_ROUNDS; round += 1) {
+    const slots = 2 ** (TOURNAMENT_ROUNDS - round);
+    for (let slot = 0; slot < slots; slot += 1) {
+      const player1Id = round === 1 ? players[slot * 2].user_id : null;
+      const player2Id = round === 1 ? players[slot * 2 + 1].user_id : null;
+      await run(
+        'INSERT OR IGNORE INTO duel_tournament_matches (tournament_id, round, slot, player1_id, player2_id) VALUES (?, ?, ?, ?, ?)',
+        [tournamentId, round, slot, player1Id, player2Id],
+      );
+    }
+  }
+  const started = [];
+  for (let slot = 0; slot < TOURNAMENT_SIZE / 2; slot += 1) {
+    started.push(await createTournamentDuel(
+      tournamentId, t.mode, t.difficulty, 1, slot, players[slot * 2].user_id, players[slot * 2 + 1].user_id,
+    ));
+  }
+  await run("UPDATE duel_tournaments SET status = 'active' WHERE id = ? AND status = 'open'", [tournamentId]);
+  return started;
+}
+
+async function advanceTournament(matchId, winner) {
+  const tm = await get(
+    `SELECT tm.*, t.mode, t.difficulty, t.status AS tournament_status
+     FROM duel_tournament_matches tm JOIN duel_tournaments t ON t.id = tm.tournament_id WHERE tm.match_id = ?`, [matchId],
+  );
+  if (!tm || tm.winner_id || tm.tournament_status !== 'active') return { started: [] };
+  const players = await participantsOf(matchId);
+  let champion = Number(winner) || 0;
+  if (!champion) {
+    const ranked = [...players].sort((x, y) => (y.score || 0) - (x.score || 0) || x.user_id - y.user_id);
+    champion = ranked[0]?.user_id || 0;
+  }
+  if (!champion) return { started: [] };
+  const recorded = await run(
+    'UPDATE duel_tournament_matches SET winner_id = ? WHERE tournament_id = ? AND round = ? AND slot = ? AND winner_id IS NULL',
+    [champion, tm.tournament_id, tm.round, tm.slot],
+  );
+  if (!recorded.changes) return { started: [] };
+
+  const started = [];
+  if (tm.round < TOURNAMENT_ROUNDS) {
+    const nextSlot = Math.floor(tm.slot / 2);
+    const params = [champion, tm.tournament_id, tm.round + 1, nextSlot];
+    if (tm.slot % 2 === 0) {
+      await run('UPDATE duel_tournament_matches SET player1_id = ? WHERE tournament_id = ? AND round = ? AND slot = ?', params);
+    } else {
+      await run('UPDATE duel_tournament_matches SET player2_id = ? WHERE tournament_id = ? AND round = ? AND slot = ?', params);
+    }
+    const next = await get(
+      'SELECT * FROM duel_tournament_matches WHERE tournament_id = ? AND round = ? AND slot = ?',
+      [tm.tournament_id, tm.round + 1, nextSlot],
+    );
+    if (next?.player1_id && next?.player2_id && !next.match_id) {
+      started.push(await createTournamentDuel(
+        tm.tournament_id, tm.mode, tm.difficulty, tm.round + 1, nextSlot, next.player1_id, next.player2_id,
+      ));
+    }
+  } else {
+    const finished = await run(
+      "UPDATE duel_tournaments SET status = 'finished', winner_id = ?, finished_at = datetime('now') WHERE id = ? AND status = 'active'",
+      [champion, tm.tournament_id],
+    );
+    if (finished.changes) {
+      const badge = await get('SELECT xp_reward FROM achievements WHERE id = 110', []);
+      const awarded = await run('INSERT OR IGNORE INTO user_achievements (user_id, achievement_id) VALUES (?, 110)', [champion]);
+      if (awarded.changes && badge) await run('UPDATE users SET xp = xp + ? WHERE id = ?', [badge.xp_reward, champion]);
+    }
+  }
+  return { started };
 }
 
 let sweepStarted = false;
@@ -651,6 +802,10 @@ async function sweep() {
     if (!changed.changes) continue;
     broadcast(m.id, { kind: 'finished', matchId: m.id, status: 'cancelled' });
   }
+  await run(
+    "UPDATE duel_tournaments SET status = 'cancelled', finished_at = datetime('now') WHERE status = 'open' AND created_at < datetime('now', ?)",
+    [`-${INVITE_WINDOW_MINUTES} minutes`],
+  );
 }
 function startSweeper() {
   if (sweepStarted) return;
@@ -845,6 +1000,97 @@ function createDuelRouter({ authenticateToken }) {
     broadcast(matchId, { kind: 'invited', matchId });
     const m = await get('SELECT * FROM duel_matches WHERE id = ?', [matchId]);
     res.status(202).json({ matchId, status: 'waiting', match: await viewOf(m, req.user.id) });
+  }));
+
+  router.post('/tournaments', wrap(async (req, res) => {
+    const { mode, difficulty } = req.body || {};
+    if (!MODES[mode] || !DURATIONS[difficulty]) throw fail(400, 'Choose a valid game mode and difficulty.', 'invalid_tournament');
+    await assertNoLiveMatch(req.user.id);
+    await assertTournamentAvailable(req.user.id);
+    let id;
+    await run('BEGIN IMMEDIATE');
+    try {
+      await assertNoLiveMatch(req.user.id);
+      await assertTournamentAvailable(req.user.id);
+      const inserted = await run(
+        'INSERT INTO duel_tournaments (created_by, mode, difficulty) VALUES (?, ?, ?)',
+        [req.user.id, mode, difficulty],
+      );
+      id = inserted.lastID;
+      await run('INSERT INTO duel_tournament_players (tournament_id, user_id, seed) VALUES (?, ?, 1)', [id, req.user.id]);
+      await run('COMMIT');
+    } catch (err) {
+      await run('ROLLBACK').catch(() => {});
+      throw err;
+    }
+    res.status(201).json({ tournamentId: id, status: 'open' });
+  }));
+
+  router.get('/tournaments', wrap(async (req, res) => {
+    const rows = await all(
+      `SELECT t.id, t.mode, t.difficulty, t.status, t.winner_id, t.created_at, COUNT(p.user_id) AS players
+       FROM duel_tournaments t LEFT JOIN duel_tournament_players p ON p.tournament_id = t.id
+       WHERE t.status IN ('open', 'active') GROUP BY t.id ORDER BY t.id DESC LIMIT 20`,
+    );
+    res.json({
+      tournaments: rows.map((t) => ({
+        id: t.id, mode: t.mode, difficulty: t.difficulty, status: t.status,
+        createdAt: t.created_at, players: t.players, size: TOURNAMENT_SIZE, winnerId: t.winner_id || null,
+      })),
+    });
+  }));
+
+  router.post('/tournaments/:id/enter', wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const t = await get('SELECT * FROM duel_tournaments WHERE id = ?', [id]);
+    if (!t) throw fail(404, 'Tournament not found.', 'tournament_not_found');
+    if (t.status !== 'open') throw fail(409, 'This tournament is no longer open.', 'tournament_unavailable');
+    await assertNoLiveMatch(req.user.id);
+    await assertTournamentAvailable(req.user.id);
+
+    let status = 'open';
+    let matchId = null;
+    const started = [];
+    await run('BEGIN IMMEDIATE');
+    try {
+      const fresh = await get('SELECT * FROM duel_tournaments WHERE id = ?', [id]);
+      if (!fresh || fresh.status !== 'open') throw fail(409, 'This tournament is no longer open.', 'tournament_unavailable');
+      await assertNoLiveMatch(req.user.id);
+      await assertTournamentAvailable(req.user.id);
+      const count = await get('SELECT COUNT(*) AS n FROM duel_tournament_players WHERE tournament_id = ?', [id]);
+      const added = await run(
+        'INSERT OR IGNORE INTO duel_tournament_players (tournament_id, user_id, seed) VALUES (?, ?, ?)',
+        [id, req.user.id, count.n + 1],
+      );
+      if (!added.changes) throw fail(409, 'You already entered this tournament.', 'already_entered');
+      const filled = await get('SELECT COUNT(*) AS n FROM duel_tournament_players WHERE tournament_id = ?', [id]);
+      if (filled.n === TOURNAMENT_SIZE) {
+        started.push(...await startBracket(id));
+        status = 'active';
+        const mine = await get(
+          `SELECT match_id FROM duel_tournament_matches
+           WHERE tournament_id = ? AND round = 1 AND (player1_id = ? OR player2_id = ?)`, [id, req.user.id, req.user.id],
+        );
+        matchId = mine?.match_id || null;
+      }
+      await run('COMMIT');
+    } catch (err) {
+      await run('ROLLBACK').catch(() => {});
+      throw err;
+    }
+    for (const nextId of started) broadcast(nextId, { kind: 'joined', matchId: nextId, status: 'active' });
+    res.json({ tournamentId: id, status, matchId });
+  }));
+
+  router.get('/tournaments/:id', wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const enrolled = await get('SELECT user_id FROM duel_tournament_players WHERE tournament_id = ? AND user_id = ?', [id, req.user.id]);
+    if (!enrolled) {
+      const exists = await get('SELECT id FROM duel_tournaments WHERE id = ?', [id]);
+      if (!exists) throw fail(404, 'Tournament not found.', 'tournament_not_found');
+      throw fail(403, 'You are not in this tournament.', 'not_participant');
+    }
+    res.json({ tournament: await bracketView(id) });
   }));
 
   router.post('/invites', wrap(async (req, res) => {

@@ -693,6 +693,50 @@ function initializeDatabase() {
         )
       `);
 
+      // Single-elimination brackets reuse normal duel matches; these tables hold
+      // entry order, bracket slots and advancement state without touching the
+      // existing match constraints.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_tournaments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_by INTEGER NOT NULL,
+          mode TEXT NOT NULL,
+          difficulty TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','active','finished','cancelled')),
+          winner_id INTEGER,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          finished_at DATETIME,
+          FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_tournament_players (
+          tournament_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          seed INTEGER NOT NULL,
+          joined_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (tournament_id, user_id),
+          UNIQUE (tournament_id, seed),
+          FOREIGN KEY (tournament_id) REFERENCES duel_tournaments(id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_tournament_matches (
+          tournament_id INTEGER NOT NULL,
+          round INTEGER NOT NULL CHECK(round BETWEEN 1 AND 3),
+          slot INTEGER NOT NULL,
+          match_id INTEGER,
+          player1_id INTEGER,
+          player2_id INTEGER,
+          winner_id INTEGER,
+          PRIMARY KEY (tournament_id, round, slot),
+          UNIQUE (match_id),
+          FOREIGN KEY (tournament_id) REFERENCES duel_tournaments(id) ON DELETE CASCADE,
+          FOREIGN KEY (match_id) REFERENCES duel_matches(id) ON DELETE SET NULL
+        )
+      `);
+
       // Cosmetic unlocks are non-functional rewards: purchases and equipped state
       // are stored separately so a child can own many items but equip only one.
       database.run(`

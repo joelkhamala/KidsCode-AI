@@ -17,8 +17,8 @@ It is separate from the older multiple-choice social duel under `/api/social/due
 Private friend duels follow the same flow. The inviter picks an accepted friend in
 the Arena, the invitee sees it in their Arena inbox, and accepting starts the clock
 for both players. Declining or ignoring an invite pays nobody. Winning a friend duel
-unlocks the `Team Player` badge. The AI-referee and tournament badges are shown as
-"Coming soon"; those features are not part of this release.
+unlocks the `Team Player` badge. The AI-referee badge is still shown as "Coming soon";
+the tournament badge is earned by winning a bracket.
 
 Personal replay is available to each participant after a duel finishes. It returns
 the public challenge and only that child's own attempts. Hidden tests, answer keys,
@@ -30,6 +30,13 @@ starts. Each child's best score is added to their team total, and the higher tot
 wins. During play the browser sees only its own score, the team letters and who has
 submitted; combined totals, opponent scores and code stay on the server until the
 match finishes. Team wins use the existing payout guard and `Team Player` badge.
+
+Tournaments are eight-child single-elimination brackets started from the Arena. A
+child creates or joins an open tournament; the eighth entrant starts four round-one
+duels. Each round uses a normal server-authoritative duel, advancement is recorded
+once inside the payout transaction, and only the winner of the final earns the
+`Tournament Champion` badge. Bracket state is visible only to entrants; other
+children cannot join a bracket match or read the bracket.
 
 The daily challenge is one deterministic Code Race puzzle per UTC date. A child plays
 it solo with the normal three-attempt sandbox and can claim one capped reward per day;
@@ -66,6 +73,10 @@ Adult and guest accounts receive `403` / `401`. Errors use
 | --- | --- | --- |
 | `GET` | `/modes` | Modes, difficulties, ranks and badge metadata. |
 | `POST` | `/team` | Create a 2v2 battle with one teammate and two friend opponents. |
+| `GET` | `/tournaments` | Open and active tournaments with entrant counts. |
+| `POST` | `/tournaments` | Create an open eight-player tournament. |
+| `POST` | `/tournaments/:id/enter` | Join an open tournament; the eighth child starts the bracket. |
+| `GET` | `/tournaments/:id` | Entrant-only bracket, players and winner. |
 | `GET` | `/daily` | Today's public challenge, played flag and best score. |
 | `POST` | `/daily/start` | Create or reuse today's solo match; once per UTC day. |
 | `POST` | `/queue` | Join or create a quick match. `201`-style creation is returned as `202`; joining an active match returns `200`. |
@@ -105,6 +116,9 @@ Created in `backend/database.js`:
 | `duel_daily_plays` | One solo match and best score per `(user_id, day)`. |
 | `duel_daily_rewards` | One capped XP/coin/gem payout per `(user_id, day)`. |
 | `duel_team_members` | One row per 2v2 participant; `team` is `a` or `b`, keyed by `(match_id, user_id)`. |
+| `duel_tournaments` | One bracket with mode, difficulty, status, winner and timestamps. |
+| `duel_tournament_players` | Entrants and seed order; `PRIMARY KEY(tournament_id, user_id)` prevents double entry. |
+| `duel_tournament_matches` | Seven bracket slots; each round/slot is keyed once and stores the created duel and winner. |
 
 Private friend duels use the existing `friend` format and `waiting` status: the
 invitee is added with `ready_at = NULL` until they accept. Quick matchmaking only
@@ -147,6 +161,8 @@ user/rating updates are applied in one `BEGIN IMMEDIATE` transaction.
   guards every arena route and cross-origin writes require an approved `Origin`.
 - Private duels require an accepted friendship from `social.js`; this also respects
   the parent-controlled `friends_enabled` setting on both accounts.
+- A child can enter only one open or active tournament, cannot enter twice and cannot
+  read a bracket or join a bracket duel without an entry row.
 - Only display names or usernames are exposed to opponents. No email, phone, age or
   free-text chat is part of the arena.
 - SQL parameters are used for all values. Code execution stays in the existing
@@ -177,11 +193,11 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 79 tests pass, including arena tests for quick and private friend matches,
+Backend: 80 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
 participant-only replay, cosmetic purchase/equip guards, deterministic daily play,
-AI practice answer-key secrecy and 2v2 friend-team authorization.
+AI practice answer-key secrecy, 2v2 friend-team authorization and eight-player bracket advancement.
 
 Browser smoke tests covered:
 
@@ -203,3 +219,6 @@ Browser smoke tests covered:
 - Team battles: four children accepted a 2v2 invite; the waiting screen showed all
   four players, the active view showed only team letters and submission counts, and
   the result screen showed the winning team total and rewards. The console stayed clean.
+- Tournaments: a child started a bracket from the Arena, seven others joined, an outsider
+  was denied bracket access, the bracket showed all four round-one pairs, and "Open my
+  match" loaded the active duel. The console stayed clean.
