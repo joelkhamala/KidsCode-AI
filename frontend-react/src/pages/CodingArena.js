@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import ModePicker from '../components/duel/ModePicker';
 import FriendDuel from '../components/duel/FriendDuel';
 import DuelRoom from '../components/duel/DuelRoom';
+import ReplayDialog from '../components/duel/ReplayDialog';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
 const MATCH_KEY = 'kidscode_duel_match';
@@ -69,6 +70,7 @@ const CodingArena = () => {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [offline, setOffline] = useState(false);
+  const [replayId, setReplayId] = useState(null);
 
   const refreshMatch = useCallback(async (id) => {
     if (!id) return;
@@ -313,8 +315,9 @@ const CodingArena = () => {
         </div>
       )}
       {tab === 'leaderboard' && <Leaderboard board={board} period={period} onPeriod={setPeriod} />}
-      {tab === 'history' && <History rows={history} />}
+      {tab === 'history' && <History rows={history} onReplay={setReplayId} />}
       {tab === 'profile' && <ArenaProfile profile={profile} />}
+      {replayId && <ReplayDialog matchId={replayId} onClose={() => setReplayId(null)} />}
       {loading && <p className="text-center text-sm font-semibold text-slate-500" role="status">…</p>}
     </div>
   );

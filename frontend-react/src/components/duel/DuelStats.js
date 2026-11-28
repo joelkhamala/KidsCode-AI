@@ -59,7 +59,7 @@ const RESULT_LABELS = {
   cancelled: 'duel.result.cancelled', queued: 'duel.result.queued', active: 'duel.result.active',
 };
 
-export const History = ({ rows }) => {
+export const History = ({ rows, onReplay }) => {
   const { t } = useTranslation();
   return (
     <section className="card p-5 sm:p-6" aria-labelledby="duel-history-title">
@@ -79,6 +79,9 @@ export const History = ({ rows }) => {
               <span className="text-right">
                 <span className="block font-display text-lg text-slate-800">{row.score || 0}</span>
                 <span className="block text-xs font-bold text-indigo-600">{t(RESULT_LABELS[row.result] || 'duel.live')}</span>
+                {row.status === 'finished' && onReplay && (
+                  <button type="button" onClick={() => onReplay(row.id)} className="btn-secondary mt-2 px-3 py-1 text-xs">{t('duel.replay')}</button>
+                )}
               </span>
             </li>
           ))}

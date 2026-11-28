@@ -248,6 +248,7 @@ export const duelAPI = {
   declineInvite: (id) => api.post(`/duels/${id}/decline`),
   getMatch: (id) => api.get(`/duels/${id}`),
   getChallenge: (id) => api.get(`/duels/${id}/challenge`),
+  replay: (id) => api.get(`/duels/${id}/replay`),
   submit: (id, payload) => api.post(`/duels/${id}/submit`, payload),
   leave: (id) => api.post(`/duels/${id}/leave`),
   heartbeat: (id) => api.post(`/duels/${id}/heartbeat`),
