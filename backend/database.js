@@ -812,6 +812,31 @@ function initializeDatabase() {
         )
       `);
 
+      // Child proposals are screened with the shared safety gate before a related
+      // teacher or parent can publish them as practice-only challenges.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS community_challenges (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          author_id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          prompt TEXT NOT NULL,
+          starter_code TEXT NOT NULL,
+          language TEXT NOT NULL,
+          difficulty TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','blocked')),
+          moderation_reasons TEXT,
+          moderator_id INTEGER,
+          moderator_type TEXT,
+          decision_note TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          decided_at DATETIME,
+          UNIQUE (author_id, fingerprint),
+          FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE,
+          FOREIGN KEY (moderator_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+      `);
+
       // Shared state for SSE and rate limits: any backend instance using this
       // database sees the same events and request counters.
       database.run(`

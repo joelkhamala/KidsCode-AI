@@ -9,6 +9,7 @@ import ApprovalQueue from '../components/ApprovalQueue';
 import ParentFriendsPanel from '../components/ParentFriendsPanel';
 import ParentChildSettings from '../components/ParentChildSettings';
 import ParentNotifications from '../components/ParentNotifications';
+import CommunityModeration from '../components/CommunityModeration';
 import { LearnerCard, LearnerDetail, activityStatus } from '../components/LearnerCard';
 
 const ParentDashboard = () => {
@@ -154,6 +155,9 @@ const ParentDashboard = () => {
           📬 {t('parent.approvals')}
           {pendingCount > 0 && <span className="tab-count">{pendingCount}</span>}
         </button>
+        <button type="button" onClick={() => setActiveTab('community')} className={`tab-btn ${activeTab === 'community' ? 'active' : ''}`}>
+          🛡️ {t('community.reviewTitle')}
+        </button>
         <button type="button" onClick={() => setActiveTab('settings')} className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}>
           ⚙️ {t('parent.tab.settings')}
         </button>
@@ -165,6 +169,8 @@ const ParentDashboard = () => {
 
       {activeTab === 'approvals' ? (
         <ApprovalQueue onChange={loadPending} />
+      ) : activeTab === 'community' ? (
+        <CommunityModeration />
       ) : activeTab === 'settings' ? (
         <ParentChildSettings children={children} onChanged={loadData} />
       ) : activeTab === 'notifications' ? (

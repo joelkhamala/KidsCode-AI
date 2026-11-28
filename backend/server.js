@@ -15,6 +15,7 @@ const { createDuelRouter } = require('./duel');
 const { createMissionsRouter } = require('./missions');
 const { createClassCompetitionsRouter } = require('./class-competitions');
 const { createLeaguesRouter, createTeacherSchoolRouter, createSchoolChampionshipsRouter } = require('./leagues');
+const { createCommunityRouter, createCommunityModerationRouter } = require('./community-challenges');
 const { createAdultRouter, createCertificateVerifyRouter, ensureReady: ensureAdultCourse } = require('./adult');
 const aiEngine = require('./ai');
 const parentSupport = require('./parent-support');
@@ -192,6 +193,14 @@ function requireParentAccount(req, res, next) {
 function requireTeacherAccount(req, res, next) {
   if (req.user.accountType !== 'teacher') {
     return res.status(403).json({ error: 'Teacher account required' });
+  }
+  next();
+}
+
+// A teacher or parent may moderate proposals from children they are responsible for.
+function requireModeratorAccount(req, res, next) {
+  if (req.user.accountType !== 'teacher' && req.user.accountType !== 'parent') {
+    return res.status(403).json({ error: 'Teacher or parent account required' });
   }
   next();
 }
@@ -3042,6 +3051,8 @@ app.use('/api/teacher/competitions', rateLimit({ prefix: 'competitions', max: 30
 app.use('/api/leagues', rateLimit({ prefix: 'leagues', max: 300 }), authenticateToken, requireChildAccount, createLeaguesRouter());
 app.use('/api/teacher/school', rateLimit({ prefix: 'teacher-school', max: 300 }), authenticateToken, requireTeacherAccount, createTeacherSchoolRouter());
 app.use('/api/teacher/championships', rateLimit({ prefix: 'championships', max: 300 }), authenticateToken, requireTeacherAccount, createSchoolChampionshipsRouter());
+app.use('/api/community-challenges/moderation', rateLimit({ prefix: 'community-moderate', max: 300 }), authenticateToken, requireModeratorAccount, createCommunityModerationRouter());
+app.use('/api/community-challenges', rateLimit({ prefix: 'community', max: 300 }), authenticateToken, requireChildAccount, createCommunityRouter());
 app.use('/api/social', createSocialRouter({ authenticateToken }));
 // Parents: see their child's friends, remove one, switch friends/sharing on or off.
 app.use('/api/parent/social', createParentSocialRouter({ authenticateToken, requireParentAccount }));

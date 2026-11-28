@@ -13,6 +13,7 @@ import TeamBattle from '../components/duel/TeamBattle';
 import Tournaments from '../components/duel/Tournaments';
 import Missions from '../components/duel/Missions';
 import LeagueStandings from '../components/duel/LeagueStandings';
+import CommunityChallenges from '../components/duel/CommunityChallenges';
 import { LearnerInsights } from '../components/ai/LearnerInsights';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
@@ -333,6 +334,7 @@ const CodingArena = () => {
             <>
               <Missions busy={busy} onClaimed={() => { loadProgress(); refreshStats(); }} />
               <LeagueStandings />
+              <CommunityChallenges />
               <DailyChallenge onStart={openDaily} onReplay={setReplayId} busy={busy} />
               <AIPractice />
               <ModePicker modes={modes} selected={mode} onSelect={setMode} difficulty={difficulty} onDifficulty={setDifficulty} onStart={start} busy={busy} />

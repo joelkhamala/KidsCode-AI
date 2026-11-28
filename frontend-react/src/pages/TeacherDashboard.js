@@ -10,6 +10,7 @@ import TeacherApprovalQueue from '../components/TeacherApprovalQueue';
 import TeacherSettings from '../components/TeacherSettings';
 import TeacherCompetitions from '../components/TeacherCompetitions';
 import TeacherChampionships from '../components/TeacherChampionships';
+import CommunityModeration from '../components/CommunityModeration';
 
 const TeacherDashboard = () => {
   const navigate = useNavigate();
@@ -275,6 +276,9 @@ const TeacherDashboard = () => {
         <button type="button" onClick={() => setActiveTab('competitions')} className={`tab-btn ${activeTab === 'competitions' ? 'active' : ''}`}>
           🏅 {t('teacher.compTitle')}
         </button>
+        <button type="button" onClick={() => setActiveTab('community')} className={`tab-btn ${activeTab === 'community' ? 'active' : ''}`}>
+          🛡️ {t('community.reviewTitle')}
+        </button>
         <button type="button" onClick={() => setActiveTab('settings')} className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}>
           ⚙️ {t('adultUi.settings')}{unreadCount > 0 ? ` (${unreadCount})` : ''}
         </button>
@@ -289,6 +293,8 @@ const TeacherDashboard = () => {
           <TeacherCompetitions students={students} />
           <TeacherChampionships students={students} />
         </div>
+      ) : activeTab === 'community' ? (
+        <CommunityModeration />
       ) : activeTab === 'settings' ? (
         <TeacherSettings onUnreadChange={setUnreadCount} />
       ) : (

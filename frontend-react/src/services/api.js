@@ -278,6 +278,15 @@ export const leagueAPI = {
   current: () => api.get('/leagues/current'),
 };
 
+// Community challenges are proposals until a related teacher/parent approves them.
+export const communityAPI = {
+  submit: (data) => api.post('/community-challenges', data),
+  mine: () => api.get('/community-challenges/mine'),
+  approved: () => api.get('/community-challenges/approved'),
+  moderation: () => api.get('/community-challenges/moderation'),
+  decide: (id, decision, note) => api.post(`/community-challenges/moderation/${id}/decision`, { decision, note }),
+};
+
 // ---------------------------------------------------------------------------
 // Adult learners - a separate cookie so an adult session and a children's
 // session can coexist in the same browser.

@@ -98,6 +98,10 @@ The child-only `GET /api/leagues/current` returns the current UTC month's Arena
 standings from existing duel payouts, with display-only promotion tiers. It never
 writes ratings or badges.
 
+Community challenges use `/api/community-challenges`. Children submit proposals,
+related teachers/parents moderate them, and approved prompts are practice-only;
+ranked duels keep their own server-side bank. See [community-challenges.md](community-challenges.md).
+
 | `GET` | `/cosmetics` | Catalogue, owned items, equipped item and coin/gem balance. |
 | `POST` | `/cosmetics/:id/buy` | Buy a cosmetic once; charges the chosen currency in a transaction. |
 | `POST` | `/cosmetics/:id/equip` | Equip an owned cosmetic; replaces the previous look. |
@@ -209,13 +213,14 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 85 tests pass, including arena tests for quick and private friend matches,
+Backend: 86 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
 participant-only replay, cosmetic purchase/equip guards, deterministic daily play,
 AI practice answer-key secrecy, 2v2 friend-team authorization, eight-player bracket
 advancement, once-per-period mission claims, class-scoped competition standings,
-read-only seasonal leagues and teacher-managed school championships.
+read-only seasonal leagues, teacher-managed school championships and moderated
+community challenge proposals.
 
 Browser smoke tests covered:
 
@@ -246,3 +251,6 @@ Browser smoke tests covered:
 - Leagues and school championships: the Arena card showed the current month's standings
   and tier; a teacher saved a school label, created a championship for an active class,
   and opened its standings. The console stayed clean.
+- Community challenges: a child proposed a practice puzzle from the Arena, the linked
+  teacher approved it in the Community review tab, and the child then saw it under
+  Approved practice with no moderator details. The console stayed clean.
