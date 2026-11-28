@@ -680,6 +680,19 @@ function initializeDatabase() {
         )
       `);
 
+      // Team battles reuse the friend format; rows here identify 2v2 matches and
+      // store each participant's side without changing the existing match schema.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_team_members (
+          match_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          team TEXT NOT NULL CHECK(team IN ('a','b')),
+          PRIMARY KEY (match_id, user_id),
+          FOREIGN KEY (match_id) REFERENCES duel_matches(id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+
       // Cosmetic unlocks are non-functional rewards: purchases and equipped state
       // are stored separately so a child can own many items but equip only one.
       database.run(`

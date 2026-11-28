@@ -45,6 +45,7 @@ const FriendDuel = ({ friends, invites, busy, onInvite, onAccept, onDecline }) =
           {invites.map((invite) => (
             <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
               <span className="font-semibold text-slate-700">
+                {invite.isTeam ? `${t('duel.teamTag')} · ` : ''}
                 {t('duel.inviteFrom', {
                   name: invite.from.name,
                   mode: invite.mode.replace(/_/g, ' '),

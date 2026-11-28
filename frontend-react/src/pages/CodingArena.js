@@ -9,6 +9,7 @@ import DuelRoom from '../components/duel/DuelRoom';
 import ReplayDialog from '../components/duel/ReplayDialog';
 import DailyChallenge from '../components/duel/DailyChallenge';
 import AIPractice from '../components/duel/AIPractice';
+import TeamBattle from '../components/duel/TeamBattle';
 import { LearnerInsights } from '../components/ai/LearnerInsights';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
@@ -209,6 +210,24 @@ const CodingArena = () => {
     }
   };
 
+  const startTeam = async ({ teammateId, opponentIds }) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await duelAPI.startTeam(teammateId, opponentIds, mode, difficulty);
+      setMatchId(res.data.matchId);
+      setMatch(res.data.match);
+      setChallenge(null);
+      setNotice(t('duel.inviteSent'));
+      setTab('arena');
+      refreshFriends();
+    } catch (err) {
+      notify(errText(err, t('duel.loadError')), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const answerInvite = async (id, accept) => {
     setBusy(true);
     try {
@@ -309,6 +328,7 @@ const CodingArena = () => {
                 onAccept={(id) => answerInvite(id, true)}
                 onDecline={(id) => answerInvite(id, false)}
               />
+              <TeamBattle friends={friends} mode={mode} difficulty={difficulty} busy={busy} onStart={startTeam} />
             </>
           )}
           {(matchId || match) && (
@@ -316,7 +336,7 @@ const CodingArena = () => {
               match={match} challenge={challenge} challengeLoading={challengeLoading} busy={busy} notice={notice}
               onSubmit={submit} onLeave={leave}
               onRematch={() => {
-                if (match?.isDaily) return setReplayId(match.id);
+                if (match?.isDaily || match?.isTeam) return setReplayId(match.id);
                 const friendId = match?.format === 'friend' ? match.opponent?.id : null;
                 localStorage.removeItem(MATCH_KEY);
                 setMatchId(null);

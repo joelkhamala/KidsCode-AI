@@ -8,8 +8,12 @@ const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(
 const scoreColor = (score) => (score >= 80 ? 'text-emerald-600' : score >= 50 ? 'text-amber-600' : 'text-rose-600');
 const COSMETIC_ICONS = { gold_crown: '👑', nebula_trail: '🌌', robot_friend: '🤖' };
 
-const StatusBar = ({ match, remaining, connected }) => {
+const StatusBar = ({ match, remaining, opponentConnected }) => {
   const { t } = useTranslation();
+  const teamPlayers = match.players || [];
+  const teammates = teamPlayers.filter((p) => p.team === match.team);
+  const teamReady = teammates.length > 0 && teammates.every((p) => p.submitted);
+  const connected = match.isTeam ? teamPlayers.some((p) => p.team !== match.team && p.connected) : opponentConnected;
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div className="rounded-xl bg-slate-50 p-3">
@@ -24,14 +28,20 @@ const StatusBar = ({ match, remaining, connected }) => {
         </span>
       </div>
       <div className="rounded-xl bg-slate-50 p-3">
-        <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t('duel.opponent')}</span>
-        <span className="font-display text-lg text-slate-800 truncate">{match.opponent?.name || '—'}</span>
+        <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          {match.isTeam ? t('duel.yourTeam') : t('duel.opponent')}
+        </span>
+        <span className="font-display text-lg text-slate-800 truncate">
+          {match.isTeam ? (match.team ? t('duel.teamName', { name: match.team.toUpperCase() }) : '—') : match.opponent?.name || '—'}
+        </span>
       </div>
       <div className="rounded-xl bg-slate-50 p-3">
         <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t('duel.status')}</span>
         <span className={`text-sm font-extrabold ${connected ? 'text-emerald-600' : 'text-slate-500'}`}>
-          {match.opponent?.submitted ? '✅ ' : connected ? '🟢 ' : '⚪ '}
-          {match.opponent?.submitted ? t('duel.submitted') : connected ? t('duel.online') : t('duel.away')}
+          {match.isTeam ? teamReady ? '✅ ' : connected ? '🟢 ' : '⚪ ' : match.opponent?.submitted ? '✅ ' : connected ? '🟢 ' : '⚪ '}
+          {match.isTeam
+            ? teamReady ? t('duel.submitted') : t('duel.teamSubmittedCount', { done: teammates.filter((p) => p.submitted).length, total: teammates.length })
+            : match.opponent?.submitted ? t('duel.submitted') : connected ? t('duel.online') : t('duel.away')}
         </span>
       </div>
     </div>
@@ -47,6 +57,9 @@ const Result = ({ match, onRematch, onBack, t }) => {
       <div className="rounded-2xl bg-gradient-to-br from-indigo-50 to-sky-50 p-6 mb-5">
         <p className="font-display text-3xl text-slate-800 mb-1">{title}</p>
         <p className="text-lg font-extrabold text-indigo-700">{match.you?.score || 0} · {t('duel.score')}</p>
+        {match.isTeam && match.teamScore !== null && (
+          <p className="text-sm font-bold text-slate-600">{t('duel.teamScore', { score: match.teamScore })}</p>
+        )}
         {p && <p className="text-sm font-bold text-slate-600 mt-2">{t('duel.rewards', p)} · {t('duel.rating', { delta: p.ratingDelta > 0 ? `+${p.ratingDelta}` : p.ratingDelta })}</p>}
       </div>
       <h3 className="font-extrabold text-slate-800 mb-3">{t('duel.breakdown')}</h3>
@@ -139,8 +152,12 @@ const DuelRoom = ({ match, challenge, challengeLoading, busy, notice, onSubmit, 
       <section className="card p-8 text-center" aria-live="polite">
         <div className="mx-auto mb-4 h-14 w-14 rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin" aria-hidden="true" />
         {notice && <p className="mb-4 rounded-xl bg-sky-50 p-3 text-sm font-bold text-sky-800" role="status">{notice}</p>}
-        <h2 className="font-display text-2xl text-slate-800 mb-2">{match.format === 'friend' ? t('duel.inviteWaiting') : t('duel.searching')}</h2>
-        <p className="text-sm font-semibold text-slate-500 mb-5">{match.format === 'friend' ? t('duel.friendHelp') : t('duel.searchingHelp')}</p>
+        <h2 className="font-display text-2xl text-slate-800 mb-2">
+          {match.isTeam ? t('duel.teamWaiting') : match.format === 'friend' ? t('duel.inviteWaiting') : t('duel.searching')}
+        </h2>
+        <p className="text-sm font-semibold text-slate-500 mb-5">
+          {match.isTeam ? t('duel.teamWaitingHelp') : match.format === 'friend' ? t('duel.friendHelp') : t('duel.searchingHelp')}
+        </p>
         <button type="button" className="btn-secondary" onClick={onLeave}>{t('duel.cancel')}</button>
       </section>
     );
@@ -177,7 +194,7 @@ const DuelRoom = ({ match, challenge, challengeLoading, busy, notice, onSubmit, 
 
   return (
     <section className="space-y-4">
-      <StatusBar match={match} remaining={remaining} connected={match.opponent?.connected} />
+      <StatusBar match={match} remaining={remaining} opponentConnected={match.opponent?.connected} />
       {notice && <p className="rounded-xl bg-sky-50 p-3 text-sm font-bold text-sky-800" role="status">{notice}</p>}
       <div className="card p-5 sm:p-6">
         {challengeLoading && <p role="status" aria-busy="true">…</p>}

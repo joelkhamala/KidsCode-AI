@@ -464,6 +464,54 @@ test('arena practice reuses AI challenge generation, explanation and learner ins
   assert.ok(Array.isArray(insights.body.perLanguage));
 });
 
+test('2v2 team battle requires friends, hides opponents and pays four players once', async () => {
+  const a = await child('arena_2v2_a');
+  const b = await child('arena_2v2_b');
+  const c = await child('arena_2v2_c');
+  const d = await child('arena_2v2_d');
+  const outsider = await child('arena_2v2_outside');
+  for (const teammate of [b, c, d]) await befriend(a, teammate);
+
+  const teamBody = (teammateId, opponentIds) => ({ teammateId, opponentIds, mode: 'code_race', difficulty: 'easy' });
+  assert.equal((await http('POST', '/api/duels/team', teamBody(outsider.id, [c.id, d.id]), a.token)).status, 403, 'only friends can join a team');
+  assert.equal((await http('POST', '/api/duels/team', teamBody(b.id, [b.id, d.id]), a.token)).status, 400, 'players must be distinct');
+  const created = await http('POST', '/api/duels/team', teamBody(b.id, [c.id, d.id]), a.token);
+  assert.equal(created.status, 202, JSON.stringify(created.body));
+  const id = created.body.matchId;
+  assert.equal((await http('GET', `/api/duels/${id}`, null, outsider.token)).status, 403, 'outsiders cannot view a team battle');
+
+  assert.equal((await http('POST', `/api/duels/${id}/accept`, null, b.token)).body.match.status, 'waiting');
+  assert.equal((await http('POST', `/api/duels/${id}/accept`, null, c.token)).body.match.status, 'waiting', 'the battle starts only when all four accept');
+  const active = await http('POST', `/api/duels/${id}/accept`, null, d.token);
+  assert.equal(active.body.match.status, 'active');
+  assert.equal(active.body.match.isTeam, true);
+  assert.equal(active.body.match.teamScore, null, 'team totals stay hidden during play');
+  assert.equal(active.body.match.players.length, 4);
+  assert.ok(active.body.match.players.every((p) => p.code === undefined));
+  assert.equal((await http('POST', '/api/duels/team', teamBody(b.id, [c.id, d.id]), a.token)).status, 409, 'no second live battle');
+
+  const challenge = (await http('GET', `/api/duels/${id}/challenge`, null, a.token)).body.challenge;
+  assert.equal(challenge.hidden, undefined);
+  const answer = SOLUTIONS[challenge.title];
+  for (const user of [a, b]) assert.equal((await http('POST', `/api/duels/${id}/submit`, { code: answer, final: true }, user.token)).status, 200);
+  for (const user of [c, d]) assert.equal((await http('POST', `/api/duels/${id}/submit`, { code: 'function solve(){}', final: true }, user.token)).status, 200);
+  const mine = (await http('GET', `/api/duels/${id}`, null, a.token)).body.match;
+  assert.equal(mine.status, 'finished');
+  assert.equal(mine.teamScore, 200);
+  assert.equal(mine.result, 'won');
+  const theirs = (await http('GET', `/api/duels/${id}`, null, c.token)).body.match;
+  assert.ok(theirs.teamScore < mine.teamScore, 'the winning side has the higher combined best score');
+  assert.equal(theirs.result, 'lost');
+  assert.equal(theirs.opponentCode, undefined);
+  const payouts = await dbGet('SELECT COUNT(*) AS n FROM duel_payouts WHERE match_id = ?', [id]);
+  assert.equal(payouts.n, 4, 'one payout per participant');
+  const members = await dbGet('SELECT COUNT(*) AS n FROM duel_team_members WHERE match_id = ?', [id]);
+  assert.equal(members.n, 4);
+  const replay = (await http('GET', `/api/duels/${id}/replay`, null, b.token)).body;
+  assert.ok(replay.attempts.length >= 1);
+  assert.ok(replay.attempts.every((x) => x.userId === b.id), 'a teammate only replays their own work');
+});
+
 test('badge catalogue describes friend wins and marks future badges as coming soon', async () => {
   const { token } = await child('arena_badge_catalogue');
   const res = await http('GET', '/api/duels/modes', null, token);

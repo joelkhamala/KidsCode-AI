@@ -24,6 +24,13 @@ Personal replay is available to each participant after a duel finishes. It retur
 the public challenge and only that child's own attempts. Hidden tests, answer keys,
 result nonces, opponent submissions and raw sandbox output stay server-side.
 
+Team battles are 2v2 friend matches. The creator picks one teammate and two
+opponents from accepted friends; all four must accept before the shared challenge
+starts. Each child's best score is added to their team total, and the higher total
+wins. During play the browser sees only its own score, the team letters and who has
+submitted; combined totals, opponent scores and code stay on the server until the
+match finishes. Team wins use the existing payout guard and `Team Player` badge.
+
 The daily challenge is one deterministic Code Race puzzle per UTC date. A child plays
 it solo with the normal three-attempt sandbox and can claim one capped reward per day;
 the server records the best score and ignores any client-supplied timer or score.
@@ -58,6 +65,7 @@ Adult and guest accounts receive `403` / `401`. Errors use
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/modes` | Modes, difficulties, ranks and badge metadata. |
+| `POST` | `/team` | Create a 2v2 battle with one teammate and two friend opponents. |
 | `GET` | `/daily` | Today's public challenge, played flag and best score. |
 | `POST` | `/daily/start` | Create or reuse today's solo match; once per UTC day. |
 | `POST` | `/queue` | Join or create a quick match. `201`-style creation is returned as `202`; joining an active match returns `200`. |
@@ -96,10 +104,13 @@ Created in `backend/database.js`:
 | `duel_cosmetic_equipped` | One row per child; `user_id` is the primary key so only one look is equipped. |
 | `duel_daily_plays` | One solo match and best score per `(user_id, day)`. |
 | `duel_daily_rewards` | One capped XP/coin/gem payout per `(user_id, day)`. |
+| `duel_team_members` | One row per 2v2 participant; `team` is `a` or `b`, keyed by `(match_id, user_id)`. |
 
 Private friend duels use the existing `friend` format and `waiting` status: the
 invitee is added with `ready_at = NULL` until they accept. Quick matchmaking only
-selects `format = 'quick'` matches.
+selects `format = 'quick'` matches. Team battles also use `format = 'friend'`;
+`duel_team_members` distinguishes them without changing the existing `CHECK`
+constraint, and the match stays `waiting` until all four participants accept.
 
 ## Scoring and rewards
 
@@ -166,11 +177,11 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 77 tests pass, including arena tests for quick and private friend matches,
+Backend: 79 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
-participant-only replay, cosmetic purchase/equip guards, deterministic daily play and
-AI practice answer-key secrecy.
+participant-only replay, cosmetic purchase/equip guards, deterministic daily play,
+AI practice answer-key secrecy and 2v2 friend-team authorization.
 
 Browser smoke tests covered:
 
@@ -189,3 +200,6 @@ Browser smoke tests covered:
 - AI practice: a child loaded a fresh adaptive question, opened the explanation and
   saw Coach insights on the profile tab with no answer key in the browser, clean
   console and only the expected `/api/ai/*` requests.
+- Team battles: four children accepted a 2v2 invite; the waiting screen showed all
+  four players, the active view showed only team letters and submission counts, and
+  the result screen showed the winning team total and rewards. The console stayed clean.

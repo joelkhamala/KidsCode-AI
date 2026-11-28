@@ -248,6 +248,7 @@ export const duelAPI = {
   equipCosmetic: (id) => api.post(`/duels/cosmetics/${id}/equip`),
   queue: (mode, difficulty) => api.post('/duels/queue', { mode, difficulty }),
   invite: (friendId, mode, difficulty) => api.post('/duels/invites', { friendId, mode, difficulty }),
+  startTeam: (teammateId, opponentIds, mode, difficulty) => api.post('/duels/team', { teammateId, opponentIds, mode, difficulty }),
   invites: () => api.get('/duels/invites'),
   acceptInvite: (id) => api.post(`/duels/${id}/accept`),
   declineInvite: (id) => api.post(`/duels/${id}/decline`),
