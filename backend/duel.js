@@ -37,6 +37,13 @@ const RANKS = [
 ];
 const rankOf = (rating) => (RANKS.find(([min]) => rating >= min) || [0, 'Code Rookie'])[1];
 
+const COSMETICS = [
+  { id: 'gold_crown', name: 'Golden Crown', icon: '👑', price: 50, currency: 'coins' },
+  { id: 'nebula_trail', name: 'Nebula Trail', icon: '🌌', price: 20, currency: 'gems' },
+  { id: 'robot_friend', name: 'Robot Friend', icon: '🤖', price: 80, currency: 'coins' },
+];
+const cosmeticOf = (id) => COSMETICS.find((x) => x.id === id);
+
 const BADGES = [
   [101, 'First Victory', 'Win your first Coding Arena duel.', '🏆', 40],
   [102, 'Bug Hunter', 'Win a Bug Busters duel.', '🐞', 40],
@@ -396,9 +403,11 @@ async function viewOf(m, userId) {
   const c = JSON.parse(m.challenge_json);
   const winner = m.status === 'finished' ? Number(m.winner_id || 0) : null;
   const payout = mine ? await get('SELECT * FROM duel_payouts WHERE match_id = ? AND user_id = ?', [m.id, userId]) : null;
+  const cosmetic = await get('SELECT item_id FROM duel_cosmetic_equipped WHERE user_id = ?', [userId]);
   const connected = (p) => !!p && !!p.last_seen_at && Date.now() - Date.parse(p.last_seen_at.replace(' ', 'T') + 'Z') < 25000;
   return {
     id: m.id, mode: m.mode, modeName: MODES[m.mode] ? MODES[m.mode].name : m.mode,
+    cosmetic: cosmetic?.item_id || null,
     difficulty: m.difficulty, format: m.format, status: m.status,
     createdAt: m.created_at, startsAt: m.starts_at, endsAt: m.ends_at, finishedAt: m.finished_at,
     serverNow: Date.now(), timeLimitSeconds: c.timeLimitSeconds,
@@ -424,6 +433,10 @@ function ratingOf(row) {
     rating: row ? row.rating : 1000, wins: row ? row.wins : 0, losses: row ? row.losses : 0,
     ties: row ? row.ties : 0, duels: row ? row.duels : 0, coins: row ? row.coins : 0, gems: row ? row.gems : 0,
   };
+}
+
+async function balanceOf(userId) {
+  return ratingOf(await get('SELECT coins, gems FROM duel_ratings WHERE user_id = ?', [userId]));
 }
 
 async function finalize(matchId, reason) {
@@ -612,6 +625,55 @@ function createDuelRouter({ authenticateToken }) {
       ranks: RANKS.map(([min, name]) => ({ minRating: min, name })),
       achievements: BADGES.map(([id, name, description, icon]) => ({ id, name, description, icon })),
     });
+  }));
+
+  router.get('/cosmetics', wrap(async (req, res) => {
+    const owned = await all('SELECT item_id FROM duel_user_cosmetics WHERE user_id = ?', [req.user.id]);
+    const equipped = await get('SELECT item_id FROM duel_cosmetic_equipped WHERE user_id = ?', [req.user.id]);
+    res.json({
+      items: COSMETICS.map((item) => ({ ...item, owned: owned.some((o) => o.item_id === item.id) })),
+      equipped: equipped?.item_id || null,
+      balance: await balanceOf(req.user.id),
+    });
+  }));
+
+  router.post('/cosmetics/:id/buy', wrap(async (req, res) => {
+    const item = cosmeticOf(req.params.id);
+    if (!item) throw fail(400, 'Choose a cosmetic from the shop.', 'invalid_cosmetic');
+    const balance = await balanceOf(req.user.id);
+    if (balance[item.currency] < item.price) throw fail(409, 'You need more Arena rewards for this cosmetic.', 'insufficient_funds');
+    await run('BEGIN IMMEDIATE');
+    try {
+      await run('INSERT OR IGNORE INTO duel_ratings (user_id) VALUES (?)', [req.user.id]);
+      const spent = await run(
+        `UPDATE duel_ratings SET ${item.currency} = ${item.currency} - ? WHERE user_id = ? AND ${item.currency} >= ?`,
+        [item.price, req.user.id, item.price],
+      );
+      if (!spent.changes) throw fail(409, 'You need more Arena rewards for this cosmetic.', 'insufficient_funds');
+      const bought = await run(
+        'INSERT OR IGNORE INTO duel_user_cosmetics (user_id, item_id) VALUES (?, ?)', [req.user.id, item.id],
+      );
+      if (!bought.changes) throw fail(409, 'You already own this cosmetic.', 'already_owned');
+      await run('COMMIT');
+    } catch (err) {
+      await run('ROLLBACK').catch(() => {});
+      throw err;
+    }
+    res.json({ item, balance: await balanceOf(req.user.id) });
+  }));
+
+  router.post('/cosmetics/:id/equip', wrap(async (req, res) => {
+    const item = cosmeticOf(req.params.id);
+    if (!item) throw fail(400, 'Choose a cosmetic from the shop.', 'invalid_cosmetic');
+    const owned = await get(
+      'SELECT 1 AS yes FROM duel_user_cosmetics WHERE user_id = ? AND item_id = ?', [req.user.id, item.id],
+    );
+    if (!owned) throw fail(403, 'Buy this cosmetic before equipping it.', 'cosmetic_not_owned');
+    await run(
+      `INSERT INTO duel_cosmetic_equipped (user_id, item_id) VALUES (?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET item_id = excluded.item_id`, [req.user.id, item.id],
+    );
+    res.json({ equipped: item.id, balance: await balanceOf(req.user.id) });
   }));
 
   router.post('/invites', wrap(async (req, res) => {
@@ -822,8 +884,10 @@ function createDuelRouter({ authenticateToken }) {
       [req.user.id],
     );
     const better = await get('SELECT COUNT(*) AS n FROM duel_ratings WHERE rating > ?', [stats.rating]);
+    const equipped = await get('SELECT item_id FROM duel_cosmetic_equipped WHERE user_id = ?', [req.user.id]);
     res.json({
       ...stats, rankName: rankOf(stats.rating), globalRank: (better?.n || 0) + 1,
+      equippedCosmetic: equipped?.item_id || null,
       achievements: badges.map((b) => ({ ...b, unlocked: !!b.unlocked_at })),
     });
   }));

@@ -21,6 +21,7 @@ const { initializeDatabase, getDb } = require('../database');
 let server;
 let base;
 const dbGet = (sql, params = []) => new Promise((res, rej) => getDb().get(sql, params, (e, r) => (e ? rej(e) : res(r))));
+const dbRun = (sql, params = []) => new Promise((res, rej) => getDb().run(sql, params, function done(e) { if (e) rej(e); else res(this); }));
 
 async function http(method, url, body, token) {
   const res = await fetch(base + url, {
@@ -375,6 +376,38 @@ test('personal replay hides hidden tests and never exposes another player\'s wor
   assert.equal(theirs.body.attempts.length, 1);
   assert.equal(theirs.body.attempts[0].userId, b.id);
   assert.notEqual(theirs.body.attempts[0].payload.code, SOLUTIONS[challenge.title], 'opponent code is not exposed');
+});
+
+test('cosmetics require ownership, spend currency once and equip one item', async () => {
+  const childA = await child('arena_cosmetic_a');
+  await dbRun('INSERT INTO duel_ratings (user_id, coins, gems) VALUES (?, 100, 100)', [childA.id]);
+  const catalogue = await http('GET', '/api/duels/cosmetics', null, childA.token);
+  assert.equal(catalogue.status, 200, JSON.stringify(catalogue.body));
+  assert.ok(catalogue.body.items.length >= 2);
+  assert.ok(catalogue.body.items.every((x) => !x.owned));
+
+  const item = catalogue.body.items[0];
+  const before = (await http('GET', '/api/duels/profile', null, childA.token)).body;
+  const bought = await http('POST', `/api/duels/cosmetics/${item.id}/buy`, null, childA.token);
+  assert.equal(bought.status, 200, JSON.stringify(bought.body));
+  assert.equal(bought.body.balance.coins, before.coins - item.price);
+  const again = await http('POST', `/api/duels/cosmetics/${item.id}/buy`, null, childA.token);
+  assert.equal(again.status, 409, 'duplicate purchase is idempotent');
+  assert.equal((await http('GET', '/api/duels/cosmetics', null, childA.token)).body.balance.coins, bought.body.balance.coins);
+
+  const equipped = await http('POST', `/api/duels/cosmetics/${item.id}/equip`, null, childA.token);
+  assert.equal(equipped.status, 200, JSON.stringify(equipped.body));
+  assert.equal(equipped.body.equipped, item.id);
+  const other = catalogue.body.items[1];
+  assert.equal((await http('POST', `/api/duels/cosmetics/${other.id}/equip`, null, childA.token)).status, 403, 'unowned cosmetics cannot be equipped');
+  const match = await http('POST', '/api/duels/queue', { mode: 'code_race', difficulty: 'easy' }, childA.token);
+  assert.equal(match.status, 202);
+  const seen = (await http('GET', `/api/duels/${match.body.matchId}`, null, childA.token)).body.match;
+  assert.equal(seen.cosmetic, item.id, 'match header carries the equipped cosmetic');
+
+  const poor = await child('arena_cosmetic_poor');
+  const denied = await http('POST', `/api/duels/cosmetics/${item.id}/buy`, null, poor.token);
+  assert.equal(denied.status, 409, 'currency cannot go negative');
 });
 
 test('badge catalogue describes friend wins and marks future badges as coming soon', async () => {

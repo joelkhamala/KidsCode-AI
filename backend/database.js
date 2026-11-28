@@ -653,6 +653,25 @@ function initializeDatabase() {
         )
       `);
 
+      // Cosmetic unlocks are non-functional rewards: purchases and equipped state
+      // are stored separately so a child can own many items but equip only one.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_user_cosmetics (
+          user_id INTEGER NOT NULL,
+          item_id TEXT NOT NULL,
+          purchased_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, item_id),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_cosmetic_equipped (
+          user_id INTEGER PRIMARY KEY,
+          item_id TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+
       // Shared state for SSE and rate limits: any backend instance using this
       // database sees the same events and request counters.
       database.run(`
