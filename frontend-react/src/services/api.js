@@ -241,6 +241,9 @@ export const socialAPI = {
 // calculated by the server; the browser only sends code or answer indexes.
 export const duelAPI = {
   getModes: () => api.get('/duels/modes'),
+  cosmetics: () => api.get('/duels/cosmetics'),
+  buyCosmetic: (id) => api.post(`/duels/cosmetics/${id}/buy`),
+  equipCosmetic: (id) => api.post(`/duels/cosmetics/${id}/equip`),
   queue: (mode, difficulty) => api.post('/duels/queue', { mode, difficulty }),
   invite: (friendId, mode, difficulty) => api.post('/duels/invites', { friendId, mode, difficulty }),
   invites: () => api.get('/duels/invites'),

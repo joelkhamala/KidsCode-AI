@@ -6,6 +6,7 @@ import { codeAPI } from '../../services/api';
 
 const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 const scoreColor = (score) => (score >= 80 ? 'text-emerald-600' : score >= 50 ? 'text-amber-600' : 'text-rose-600');
+const COSMETIC_ICONS = { gold_crown: '👑', nebula_trail: '🌌', robot_friend: '🤖' };
 
 const StatusBar = ({ match, remaining, connected }) => {
   const { t } = useTranslation();
@@ -17,7 +18,10 @@ const StatusBar = ({ match, remaining, connected }) => {
       </div>
       <div className="rounded-xl bg-slate-50 p-3">
         <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t('duel.you')}</span>
-        <span className={`font-display text-xl ${scoreColor(match.you?.score || 0)}`}>{match.you?.score || 0}</span>
+        <span className={`font-display text-xl ${scoreColor(match.you?.score || 0)}`}>
+          {match.cosmetic && <span className="mr-1" title={t('duel.equippedCosmetic')} aria-label={t('duel.equippedCosmetic')}>{COSMETIC_ICONS[match.cosmetic] || '✨'}</span>}
+          {match.you?.score || 0}
+        </span>
       </div>
       <div className="rounded-xl bg-slate-50 p-3">
         <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t('duel.opponent')}</span>

@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import CosmeticShop from './CosmeticShop';
 
+const COSMETIC_ICONS = { gold_crown: '👑', nebula_trail: '🌌', robot_friend: '🤖' };
 const PERIOD_LABELS = { all: 'duel.periodAll', week: 'duel.periodWeek', month: 'duel.periodMonth' };
 
 export const Leaderboard = ({ board, period, onPeriod }) => {
@@ -91,14 +93,21 @@ export const History = ({ rows, onReplay }) => {
   );
 };
 
-export const ArenaProfile = ({ profile }) => {
+export const ArenaProfile = ({ profile, onChanged }) => {
   const { t } = useTranslation();
   if (!profile) return <div className="card p-6" role="status" aria-busy="true">…</div>;
   return (
     <div className="space-y-5">
       <section className="card p-5 sm:p-6">
         <p className="text-xs font-extrabold uppercase tracking-wide text-indigo-600">{profile.rankName}</p>
-        <h2 className="font-display text-3xl text-slate-800">#{profile.globalRank} {t('duel.tabProfile')}</h2>
+        <h2 className="font-display text-3xl text-slate-800">
+          #{profile.globalRank} {t('duel.tabProfile')}
+          {profile.equippedCosmetic && (
+            <span className="ml-2 text-2xl" title={t('duel.equippedCosmetic')} aria-label={t('duel.equippedCosmetic')}>
+              {COSMETIC_ICONS[profile.equippedCosmetic] || '✨'}
+            </span>
+          )}
+        </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
           {[
             ['duel.colRating', profile.rating], ['duel.statWins', profile.wins], ['duel.statCoins', profile.coins], ['duel.statGems', profile.gems],
@@ -123,6 +132,7 @@ export const ArenaProfile = ({ profile }) => {
           ))}
         </ul>
       </section>
+      <CosmeticShop onChanged={onChanged} />
     </div>
   );
 };

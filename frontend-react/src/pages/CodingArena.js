@@ -316,7 +316,7 @@ const CodingArena = () => {
       )}
       {tab === 'leaderboard' && <Leaderboard board={board} period={period} onPeriod={setPeriod} />}
       {tab === 'history' && <History rows={history} onReplay={setReplayId} />}
-      {tab === 'profile' && <ArenaProfile profile={profile} />}
+      {tab === 'profile' && <ArenaProfile profile={profile} onChanged={refreshStats} />}
       {replayId && <ReplayDialog matchId={replayId} onClose={() => setReplayId(null)} />}
       {loading && <p className="text-center text-sm font-semibold text-slate-500" role="status">…</p>}
     </div>
