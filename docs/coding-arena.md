@@ -204,12 +204,12 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 82 tests pass, including arena tests for quick and private friend matches,
+Backend: 83 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
 participant-only replay, cosmetic purchase/equip guards, deterministic daily play,
 AI practice answer-key secrecy, 2v2 friend-team authorization, eight-player bracket
-advancement and once-per-period mission claims.
+advancement, once-per-period mission claims and class-scoped competition standings.
 
 Browser smoke tests covered:
 

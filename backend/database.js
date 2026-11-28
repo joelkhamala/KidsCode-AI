@@ -771,6 +771,22 @@ function initializeDatabase() {
         )
       `);
 
+      // Teacher competitions reuse active class relationships as the roster, so
+      // only the contest itself needs storing; standings come from learning events.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS class_competitions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          teacher_id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          class_name TEXT NOT NULL,
+          starts_at DATETIME NOT NULL,
+          ends_at DATETIME NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE (teacher_id, title, class_name, starts_at),
+          FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+
       // Shared state for SSE and rate limits: any backend instance using this
       // database sees the same events and request counters.
       database.run(`

@@ -8,6 +8,7 @@ import { ClassInsights } from '../components/ai/LearnerInsights';
 import { LearnerCard, LearnerDetail, activityStatus } from '../components/LearnerCard';
 import TeacherApprovalQueue from '../components/TeacherApprovalQueue';
 import TeacherSettings from '../components/TeacherSettings';
+import TeacherCompetitions from '../components/TeacherCompetitions';
 
 const TeacherDashboard = () => {
   const navigate = useNavigate();
@@ -270,6 +271,9 @@ const TeacherDashboard = () => {
         <button type="button" onClick={() => setActiveTab('insights')} className={`tab-btn ${activeTab === 'insights' ? 'active' : ''}`}>
           🧠 {t('adultUi.classInsights')}
         </button>
+        <button type="button" onClick={() => setActiveTab('competitions')} className={`tab-btn ${activeTab === 'competitions' ? 'active' : ''}`}>
+          🏅 {t('teacher.compTitle')}
+        </button>
         <button type="button" onClick={() => setActiveTab('settings')} className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}>
           ⚙️ {t('adultUi.settings')}{unreadCount > 0 ? ` (${unreadCount})` : ''}
         </button>
@@ -279,6 +283,8 @@ const TeacherDashboard = () => {
         <TeacherApprovalQueue onChange={loadData} />
       ) : activeTab === 'insights' ? (
         <ClassInsights />
+      ) : activeTab === 'competitions' ? (
+        <TeacherCompetitions students={students} />
       ) : activeTab === 'settings' ? (
         <TeacherSettings onUnreadChange={setUnreadCount} />
       ) : (

@@ -14,7 +14,7 @@ risky schema rewrites first; larger competitive systems after their primitives e
 | 5 ✅ | Team battles | `backend/database.js` additive schema, `backend/duel.js`, tests, Arena UI, docs | 2v2 friend battles use accepted friends and combined team scoring |
 | 6 ✅ | Tournaments | `backend/database.js`, `backend/duel.js`, tests, Arena UI, badge `110`, docs | 8-player bracket completes and awards the tournament badge once |
 | 7 ✅ | Missions | `backend/database.js`, new child-only router, tests, Arena UI, docs | Daily/weekly goals claim once using existing events |
-| 8 | Classroom competitions | `backend/database.js`, `backend/server.js` teacher router, tests, teacher UI, docs | Teachers run time-boxed contests scoped to their active classes |
+| 8 ✅ | Classroom competitions | `backend/database.js`, new teacher router, tests, teacher UI, docs | Teachers run time-boxed contests scoped to their active classes |
 | 9 | Seasonal leagues and school championships | `backend/database.js`, league/championship routes, tests, leaderboard UI, docs | Time-windowed standings and opt-in teacher-managed school labels work |
 | 10 | Community challenge creation with moderation | `backend/database.js`, `backend/ai/safety.js` reuse, moderator routes, tests, child submit + adult review UI, docs | Proposed challenges pass moderation and are approved before practice use |
 

@@ -422,6 +422,9 @@ export const teacherAPI = {
   getStudent: (studentId) => api.get(`/teacher/students/${studentId}`),
   getStudentProgress: (studentId) => api.get(`/teacher/students/${studentId}/progress`),
   getDashboard: () => api.get('/teacher/dashboard'),
+  competitions: () => api.get('/teacher/competitions'),
+  createCompetition: (data) => api.post('/teacher/competitions', data),
+  competitionStandings: (id) => api.get(`/teacher/competitions/${id}/standings`),
   resolveStudent: (enrollmentCode) => api.post('/teacher/students/resolve', { enrollmentCode }),
   enrollStudent: (studentId, className, enrollmentCode) =>
     api.post('/teacher/students/enroll', { studentId, className, enrollmentCode }),
