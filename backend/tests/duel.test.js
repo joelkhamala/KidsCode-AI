@@ -17,6 +17,7 @@ require.cache[require.resolve('sqlite3')] = { id: 'sqlite3', filename: 'sqlite3'
 
 const app = require('../server');
 const { initializeDatabase, getDb } = require('../database');
+const { Store } = require('../ai/store');
 
 let server;
 let base;
@@ -58,6 +59,7 @@ const SOLUTIONS = {
 
 test.before(async () => {
   await initializeDatabase();
+  await new Store(getDb()).migrate();
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -444,6 +446,22 @@ test('daily challenge is deterministic, solo and pays one capped reward per day'
   assert.equal(rewards.n, 1, 'one daily reward per child per day');
   const payouts = await dbGet('SELECT COUNT(*) AS n FROM duel_payouts WHERE match_id = ?', [id]);
   assert.equal(payouts.n, 1, 'the daily match pays exactly once');
+});
+
+test('arena practice reuses AI challenge generation, explanation and learner insights', async () => {
+  const childA = await child('arena_ai_practice');
+  const next = await http('GET', '/api/ai/next?fresh=1', null, childA.token);
+  assert.equal(next.status, 200, JSON.stringify(next.body));
+  assert.equal(next.body.activity.answerIndex, undefined, 'AI practice never reveals the answer key');
+  assert.ok(next.body.activity.prompt);
+  const explained = await http('POST', '/api/ai/explain', {
+    concept: next.body.recommendation.concept, language: 'javascript', locale: 'en',
+  }, childA.token);
+  assert.equal(explained.status, 200, JSON.stringify(explained.body));
+  assert.ok(explained.body.explanation);
+  const insights = await http('GET', `/api/ai/insights/learner/${childA.id}`, null, childA.token);
+  assert.equal(insights.status, 200, JSON.stringify(insights.body));
+  assert.ok(Array.isArray(insights.body.perLanguage));
 });
 
 test('badge catalogue describes friend wins and marks future badges as coming soon', async () => {

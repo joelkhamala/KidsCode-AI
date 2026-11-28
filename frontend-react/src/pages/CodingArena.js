@@ -8,6 +8,8 @@ import FriendDuel from '../components/duel/FriendDuel';
 import DuelRoom from '../components/duel/DuelRoom';
 import ReplayDialog from '../components/duel/ReplayDialog';
 import DailyChallenge from '../components/duel/DailyChallenge';
+import AIPractice from '../components/duel/AIPractice';
+import { LearnerInsights } from '../components/ai/LearnerInsights';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
 const MATCH_KEY = 'kidscode_duel_match';
@@ -49,7 +51,7 @@ function useDuelEvents(matchId, onEvent) {
 
 const CodingArena = () => {
   const { t } = useTranslation();
-  const { loadProgress } = useAuth();
+  const { loadProgress, currentUser } = useAuth();
   const { notify } = useToast();
 
   const [tab, setTab] = useState('arena');
@@ -299,6 +301,7 @@ const CodingArena = () => {
           {!matchId && !match && (
             <>
               <DailyChallenge onStart={openDaily} onReplay={setReplayId} busy={busy} />
+              <AIPractice />
               <ModePicker modes={modes} selected={mode} onSelect={setMode} difficulty={difficulty} onDifficulty={setDifficulty} onStart={start} busy={busy} />
               <FriendDuel
                 friends={friends} invites={invites} busy={busy}
@@ -328,7 +331,17 @@ const CodingArena = () => {
       )}
       {tab === 'leaderboard' && <Leaderboard board={board} period={period} onPeriod={setPeriod} />}
       {tab === 'history' && <History rows={history} onReplay={setReplayId} />}
-      {tab === 'profile' && <ArenaProfile profile={profile} onChanged={refreshStats} />}
+      {tab === 'profile' && (
+        <>
+          <ArenaProfile profile={profile} onChanged={refreshStats} />
+          {currentUser?.id && (
+            <section className="card p-5 sm:p-6" aria-labelledby="duel-ai-insights-title">
+              <h2 id="duel-ai-insights-title" className="sr-only">{t('duel.aiInsights')}</h2>
+              <LearnerInsights learnerId={currentUser.id} />
+            </section>
+          )}
+        </>
+      )}
       {replayId && <ReplayDialog matchId={replayId} onClose={() => setReplayId(null)} />}
       {loading && <p className="text-center text-sm font-semibold text-slate-500" role="status">…</p>}
     </div>

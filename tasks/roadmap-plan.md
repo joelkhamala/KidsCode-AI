@@ -10,7 +10,7 @@ risky schema rewrites first; larger competitive systems after their primitives e
 | 1 ✅ | Personal Arena replay | `backend/duel.js`, `backend/tests/duel.test.js`, `frontend-react/src/services/api.js`, `frontend-react/src/components/duel/DuelStats.js`, new replay component, translations, docs | Participant-only replay works for finished code/quiz/maze matches; hidden data stays server-side; committed in `a92ee1e` and `513fdd8` |
 | 2 ✅ | Cosmetic unlocks | `backend/database.js`, `backend/duel.js`, tests, Arena profile/header, translations, docs | Purchase/equip are atomic, idempotent and affordable; UI reflects equipped item |
 | 3 ✅ | Daily challenges | `backend/duel.js`, tests, Arena UI, translations, docs | One seeded challenge per UTC date with one capped reward per child per day |
-| 4 | Arena AI practice | `backend/duel.js` or small adapter route, tests, Arena UI, translations, docs | Existing AI generator/adaptive/explain/insights reused with offline fallback |
+| 4 ✅ | Arena AI practice | tests, Arena UI, translations, docs | Existing AI generator/adaptive/explain/insights reused with offline fallback |
 | 5 | Team battles | `backend/database.js` additive schema, `backend/duel.js`, tests, Arena UI, docs | 2v2 friend battles use accepted friends and combined team scoring |
 | 6 | Tournaments | `backend/database.js`, `backend/duel.js`, tests, Arena UI, badge `110`, docs | 8-player bracket completes and awards the tournament badge once |
 | 7 | Missions | `backend/database.js`, `backend/duel.js` or small router, tests, Arena/profile UI, docs | Daily/weekly goals claim once using existing events |

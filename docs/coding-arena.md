@@ -28,6 +28,13 @@ The daily challenge is one deterministic Code Race puzzle per UTC date. A child 
 it solo with the normal three-attempt sandbox and can claim one capped reward per day;
 the server records the best score and ignores any client-supplied timer or score.
 
+The Arena's AI practice card reuses the existing AI Coach endpoints rather than a
+second generator: a fresh adaptive question comes from `/api/ai/next`, the Explain
+button calls `/api/ai/explain`, and Coach insights appear on the profile tab via
+`/api/ai/insights/learner/:id`. The AI engine keeps its offline fallback, so the card
+works without an AI provider key. Answer keys stay in the AI service and are never
+rendered in the Arena.
+
 A fixed catalogue of cosmetic looks can be bought with duel coins or gems from the
 Arena profile. Cosmetics are display-only: they never affect challenges, grading,
 ratings or rewards. A child owns each item once and equips at most one look, which is
@@ -162,7 +169,8 @@ npm.cmd run build
 Backend: 77 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
-participant-only replay, cosmetic purchase/equip guards and deterministic daily play.
+participant-only replay, cosmetic purchase/equip guards, deterministic daily play and
+AI practice answer-key secrecy.
 
 Browser smoke tests covered:
 
@@ -178,3 +186,6 @@ Browser smoke tests covered:
 - Daily challenge: a child opened the card, started the solo puzzle, submitted the
   correct code, then saw a best score, "Played today" and today's replay in both locales.
   The console stayed clean.
+- AI practice: a child loaded a fresh adaptive question, opened the explanation and
+  saw Coach insights on the profile tab with no answer key in the browser, clean
+  console and only the expected `/api/ai/*` requests.
