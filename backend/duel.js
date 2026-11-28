@@ -253,6 +253,18 @@ function publicChallenge(c) {
   };
 }
 
+function publicVerdict(raw) {
+  let v;
+  try { v = JSON.parse(raw) || {}; } catch { v = {}; }
+  return {
+    passed: v.correctCount === v.total,
+    correctCount: Number(v.correctCount) || 0,
+    total: Number(v.total) || 0,
+    error: v.error || null,
+    output: Array.isArray(v.output) ? v.output : [],
+  };
+}
+
 /** Grading harness run AFTER learner code at sandbox top level, using frozen helpers. */
 function harnessFor(c) {
   if (c.mode === 'code_maze') {
@@ -813,6 +825,29 @@ function createDuelRouter({ authenticateToken }) {
     res.json({
       ...stats, rankName: rankOf(stats.rating), globalRank: (better?.n || 0) + 1,
       achievements: badges.map((b) => ({ ...b, unlocked: !!b.unlocked_at })),
+    });
+  }));
+
+  router.get('/:id/replay', wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const { m } = await myMatch(id, req.user.id);
+    if (m.status !== 'finished') throw fail(409, 'Replay is available after the duel finishes.', 'replay_not_ready');
+    const rows = await all(
+      `SELECT attempt, payload, verdict_json, score, created_at FROM duel_submissions
+       WHERE match_id = ? AND user_id = ? ORDER BY attempt`, [id, req.user.id],
+    );
+    res.json({
+      match: await viewOf(m, req.user.id),
+      challenge: publicChallenge(JSON.parse(m.challenge_json)),
+      attempts: rows.map((r) => {
+        let payload;
+        try { payload = JSON.parse(r.payload); } catch { payload = null; }
+        return {
+          userId: req.user.id, attempt: r.attempt, payload,
+          score: r.score || 0, submittedAt: r.created_at,
+          verdict: publicVerdict(r.verdict_json),
+        };
+      }),
     });
   }));
 

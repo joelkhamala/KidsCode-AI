@@ -20,6 +20,10 @@ for both players. Declining or ignoring an invite pays nobody. Winning a friend 
 unlocks the `Team Player` badge. The AI-referee and tournament badges are shown as
 "Coming soon"; those features are not part of this release.
 
+Personal replay is available to each participant after a duel finishes. It returns
+the public challenge and only that child's own attempts. Hidden tests, answer keys,
+result nonces, opponent submissions and raw sandbox output stay server-side.
+
 Modes:
 
 | Mode | What the child does |
@@ -48,10 +52,11 @@ Adult and guest accounts receive `403` / `401`. Errors use
 | `POST` | `/:id/decline` | Decline a private duel invitation. |
 | `GET` | `/:id` | Current server-authoritative match view. |
 | `GET` | `/:id/challenge` | Public challenge after the match is active. |
+| `GET` | `/:id/replay` | Personal replay after the match finishes. |
 | `POST` | `/:id/heartbeat` | Marks the child as connected. |
 | `POST` | `/:id/submit` | Submits code or quiz answers. |
 | `POST` | `/:id/leave` | Withdraws or forfeits. |
-| `GET` | `/:id/events` | Server-sent events; the JWT is sent in an `Authorization` header. |
+| `GET` | `/:id/events` | Server-sent events; authentication uses the HttpOnly cookie. |
 
 The browser uses short polling as a fallback when SSE is blocked by a proxy.
 
@@ -136,9 +141,10 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 66 tests pass, including arena tests for quick and private friend matches,
+Backend: 75 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
-invitation authorization, Team Player, rewards, history, leaderboards and SSE events.
+invitation authorization, Team Player, rewards, history, leaderboards, SSE events and
+participant-only replay.
 
 Browser smoke tests covered:
 

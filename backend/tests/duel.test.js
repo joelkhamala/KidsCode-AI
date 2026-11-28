@@ -343,6 +343,40 @@ test('friend duel accepts, scores, awards Team Player and can be declined on rem
   assert.equal(noReward, undefined, 'a declined invite pays nobody');
 });
 
+test('personal replay hides hidden tests and never exposes another player\'s work', async () => {
+  const a = await child('arena_replay_a');
+  const b = await child('arena_replay_b');
+  const outsider = await child('arena_replay_outside');
+  const queued = await http('POST', '/api/duels/queue', { mode: 'code_race', difficulty: 'easy' }, a.token);
+  await http('POST', '/api/duels/queue', { mode: 'code_race', difficulty: 'easy' }, b.token);
+  const id = queued.body.matchId;
+  const challenge = (await http('GET', `/api/duels/${id}/challenge`, null, a.token)).body.challenge;
+
+  assert.equal((await http('GET', `/api/duels/${id}/replay`, null)).status, 401, 'guests cannot replay');
+  assert.equal((await http('GET', `/api/duels/${id}/replay`, null, outsider.token)).status, 403, 'only participants can replay');
+  assert.equal((await http('GET', `/api/duels/${id}/replay`, null, a.token)).status, 409, 'an active match has no replay');
+
+  const mine = await http('POST', `/api/duels/${id}/submit`, { code: SOLUTIONS[challenge.title], final: true }, a.token);
+  await http('POST', `/api/duels/${id}/submit`, { code: 'function solve() { return -999; }', final: true }, b.token);
+  const replay = await http('GET', `/api/duels/${id}/replay`, null, a.token);
+  assert.equal(replay.status, 200, JSON.stringify(replay.body));
+  assert.deepEqual(replay.body.challenge, challenge, 'replay reuses the public challenge');
+  assert.equal(replay.body.challenge.hidden, undefined);
+  assert.equal(replay.body.challenge.nonce, undefined);
+  assert.equal(replay.body.attempts.length, 1, 'only my attempts are replayable');
+  assert.equal(replay.body.attempts[0].userId, a.id);
+  assert.equal(replay.body.attempts[0].payload.code, SOLUTIONS[challenge.title]);
+  assert.equal(replay.body.attempts[0].score, mine.body.score);
+  assert.equal(replay.body.attempts[0].verdict.hidden, undefined, 'hidden test results are not replayed');
+  assert.equal(replay.body.attempts[0].verdict.visible, undefined, 'per-test details are not replayed');
+  assert.equal(replay.body.match.result, 'won');
+
+  const theirs = await http('GET', `/api/duels/${id}/replay`, null, b.token);
+  assert.equal(theirs.body.attempts.length, 1);
+  assert.equal(theirs.body.attempts[0].userId, b.id);
+  assert.notEqual(theirs.body.attempts[0].payload.code, SOLUTIONS[challenge.title], 'opponent code is not exposed');
+});
+
 test('badge catalogue describes friend wins and marks future badges as coming soon', async () => {
   const { token } = await child('arena_badge_catalogue');
   const res = await http('GET', '/api/duels/modes', null, token);
