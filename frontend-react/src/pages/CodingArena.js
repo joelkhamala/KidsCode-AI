@@ -7,6 +7,7 @@ import ModePicker from '../components/duel/ModePicker';
 import FriendDuel from '../components/duel/FriendDuel';
 import DuelRoom from '../components/duel/DuelRoom';
 import ReplayDialog from '../components/duel/ReplayDialog';
+import DailyChallenge from '../components/duel/DailyChallenge';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
 const MATCH_KEY = 'kidscode_duel_match';
@@ -179,6 +180,15 @@ const CodingArena = () => {
     }
   };
 
+  const openDaily = async (id) => {
+    setBusy(true);
+    setNotice(null);
+    setMatchId(id);
+    await refreshMatch(id);
+    setTab('arena');
+    setBusy(false);
+  };
+
   const openInvite = async (friendId) => {
     setBusy(true);
     setNotice(null);
@@ -288,6 +298,7 @@ const CodingArena = () => {
         <div className="space-y-5">
           {!matchId && !match && (
             <>
+              <DailyChallenge onStart={openDaily} onReplay={setReplayId} busy={busy} />
               <ModePicker modes={modes} selected={mode} onSelect={setMode} difficulty={difficulty} onDifficulty={setDifficulty} onStart={start} busy={busy} />
               <FriendDuel
                 friends={friends} invites={invites} busy={busy}
@@ -302,6 +313,7 @@ const CodingArena = () => {
               match={match} challenge={challenge} challengeLoading={challengeLoading} busy={busy} notice={notice}
               onSubmit={submit} onLeave={leave}
               onRematch={() => {
+                if (match?.isDaily) return setReplayId(match.id);
                 const friendId = match?.format === 'friend' ? match.opponent?.id : null;
                 localStorage.removeItem(MATCH_KEY);
                 setMatchId(null);

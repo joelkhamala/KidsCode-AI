@@ -410,6 +410,42 @@ test('cosmetics require ownership, spend currency once and equip one item', asyn
   assert.equal(denied.status, 409, 'currency cannot go negative');
 });
 
+test('daily challenge is deterministic, solo and pays one capped reward per day', async () => {
+  const childA = await child('arena_daily_a');
+  const outsider = await child('arena_daily_outside');
+  assert.equal((await http('GET', '/api/duels/daily', null)).status, 401, 'guests cannot see the daily challenge');
+
+  const first = await http('GET', '/api/duels/daily', null, childA.token);
+  const second = await http('GET', '/api/duels/daily', null, childA.token);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.challenge, second.body.challenge, 'the same UTC date yields the same public challenge');
+  assert.equal(first.body.challenge.hidden, undefined);
+  assert.equal(first.body.played, false);
+  assert.equal(first.body.bestScore, 0);
+  const day = first.body.day;
+
+  const started = await http('POST', '/api/duels/daily/start', null, childA.token);
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  const id = started.body.matchId;
+  assert.equal((await http('POST', '/api/duels/daily/start', null, childA.token)).body.matchId, id, 'start is idempotent per day');
+  assert.equal((await http('GET', `/api/duels/${id}`, null, outsider.token)).status, 403, 'other children cannot join a daily match');
+
+  const challenge = (await http('GET', `/api/duels/${id}/challenge`, null, childA.token)).body.challenge;
+  assert.equal(challenge.mode, 'code_race');
+  const submit = await http('POST', `/api/duels/${id}/submit`, { code: SOLUTIONS[challenge.title], final: true }, childA.token);
+  assert.equal(submit.status, 200, JSON.stringify(submit.body));
+  assert.equal(submit.body.match.status, 'finished');
+
+  const done = await http('GET', '/api/duels/daily', null, childA.token);
+  assert.equal(done.body.played, true);
+  assert.equal(done.body.bestScore, submit.body.score);
+  assert.equal((await http('POST', `/api/duels/${id}/submit`, { code: 'function solve(){}', final: true }, childA.token)).status, 409);
+  const rewards = await dbGet('SELECT COUNT(*) AS n FROM duel_daily_rewards WHERE user_id = ? AND day = ?', [childA.id, day]);
+  assert.equal(rewards.n, 1, 'one daily reward per child per day');
+  const payouts = await dbGet('SELECT COUNT(*) AS n FROM duel_payouts WHERE match_id = ?', [id]);
+  assert.equal(payouts.n, 1, 'the daily match pays exactly once');
+});
+
 test('badge catalogue describes friend wins and marks future badges as coming soon', async () => {
   const { token } = await child('arena_badge_catalogue');
   const res = await http('GET', '/api/duels/modes', null, token);

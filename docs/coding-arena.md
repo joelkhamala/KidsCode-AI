@@ -24,6 +24,10 @@ Personal replay is available to each participant after a duel finishes. It retur
 the public challenge and only that child's own attempts. Hidden tests, answer keys,
 result nonces, opponent submissions and raw sandbox output stay server-side.
 
+The daily challenge is one deterministic Code Race puzzle per UTC date. A child plays
+it solo with the normal three-attempt sandbox and can claim one capped reward per day;
+the server records the best score and ignores any client-supplied timer or score.
+
 A fixed catalogue of cosmetic looks can be bought with duel coins or gems from the
 Arena profile. Cosmetics are display-only: they never affect challenges, grading,
 ratings or rewards. A child owns each item once and equips at most one look, which is
@@ -47,6 +51,8 @@ Adult and guest accounts receive `403` / `401`. Errors use
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/modes` | Modes, difficulties, ranks and badge metadata. |
+| `GET` | `/daily` | Today's public challenge, played flag and best score. |
+| `POST` | `/daily/start` | Create or reuse today's solo match; once per UTC day. |
 | `POST` | `/queue` | Join or create a quick match. `201`-style creation is returned as `202`; joining an active match returns `200`. |
 | `GET` | `/history` | Last 30 matches for the signed-in child. |
 | `GET` | `/leaderboard?period=all\|week\|month` | Rating or duel-XP leaderboard. |
@@ -81,6 +87,8 @@ Created in `backend/database.js`:
 | `duel_payouts` | One row per player per match; `PRIMARY KEY(match_id, user_id)` prevents duplicate rewards. |
 | `duel_user_cosmetics` | One row per owned cosmetic; `PRIMARY KEY(user_id, item_id)` prevents duplicate purchases. |
 | `duel_cosmetic_equipped` | One row per child; `user_id` is the primary key so only one look is equipped. |
+| `duel_daily_plays` | One solo match and best score per `(user_id, day)`. |
+| `duel_daily_rewards` | One capped XP/coin/gem payout per `(user_id, day)`. |
 
 Private friend duels use the existing `friend` format and `waiting` status: the
 invitee is added with `ready_at = NULL` until they accept. Quick matchmaking only
@@ -151,10 +159,10 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 76 tests pass, including arena tests for quick and private friend matches,
+Backend: 77 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
-participant-only replay and cosmetic purchase/equip guards.
+participant-only replay, cosmetic purchase/equip guards and deterministic daily play.
 
 Browser smoke tests covered:
 
@@ -167,3 +175,6 @@ Browser smoke tests covered:
 - Replay and cosmetics: a finished duel opened a read-only replay with only the
   player's own code; shop purchases and equipping succeeded in English and Kiswahili,
   and the equipped look appeared in the profile. The console stayed clean.
+- Daily challenge: a child opened the card, started the solo puzzle, submitted the
+  correct code, then saw a best score, "Played today" and today's replay in both locales.
+  The console stayed clean.

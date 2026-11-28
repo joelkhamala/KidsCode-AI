@@ -653,6 +653,33 @@ function initializeDatabase() {
         )
       `);
 
+      // One deterministic solo challenge per UTC day, with a single capped payout.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_daily_plays (
+          user_id INTEGER NOT NULL,
+          day TEXT NOT NULL,
+          match_id INTEGER NOT NULL,
+          best_score INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, day),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+      database.run(`
+        CREATE TABLE IF NOT EXISTS duel_daily_rewards (
+          user_id INTEGER NOT NULL,
+          day TEXT NOT NULL,
+          match_id INTEGER NOT NULL,
+          score INTEGER NOT NULL DEFAULT 0,
+          xp INTEGER NOT NULL DEFAULT 0,
+          coins INTEGER NOT NULL DEFAULT 0,
+          gems INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, day),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+
       // Cosmetic unlocks are non-functional rewards: purchases and equipped state
       // are stored separately so a child can own many items but equip only one.
       database.run(`

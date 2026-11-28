@@ -240,6 +240,12 @@ function buildChallenge(mode, difficulty, seed) {
   };
 }
 
+const utcDay = () => new Date().toISOString().slice(0, 10);
+function dailyChallenge(day) {
+  const seed = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
+  return buildChallenge('code_race', 'easy', seed);
+}
+
 function publicChallenge(c) {
   const base = {
     mode: c.mode, difficulty: c.difficulty, timeLimitSeconds: c.timeLimitSeconds,
@@ -404,10 +410,11 @@ async function viewOf(m, userId) {
   const winner = m.status === 'finished' ? Number(m.winner_id || 0) : null;
   const payout = mine ? await get('SELECT * FROM duel_payouts WHERE match_id = ? AND user_id = ?', [m.id, userId]) : null;
   const cosmetic = await get('SELECT item_id FROM duel_cosmetic_equipped WHERE user_id = ?', [userId]);
+  const daily = await get('SELECT day FROM duel_daily_plays WHERE match_id = ?', [m.id]);
   const connected = (p) => !!p && !!p.last_seen_at && Date.now() - Date.parse(p.last_seen_at.replace(' ', 'T') + 'Z') < 25000;
   return {
     id: m.id, mode: m.mode, modeName: MODES[m.mode] ? MODES[m.mode].name : m.mode,
-    cosmetic: cosmetic?.item_id || null,
+    cosmetic: cosmetic?.item_id || null, isDaily: !!daily, dailyDay: daily?.day || null,
     difficulty: m.difficulty, format: m.format, status: m.status,
     createdAt: m.created_at, startsAt: m.starts_at, endsAt: m.ends_at, finishedAt: m.finished_at,
     serverNow: Date.now(), timeLimitSeconds: c.timeLimitSeconds,
@@ -443,14 +450,17 @@ async function finalize(matchId, reason) {
   const m = await get('SELECT * FROM duel_matches WHERE id = ?', [matchId]);
   if (!m || m.status === 'finished' || m.status === 'cancelled') return null;
   const ps = await participantsOf(matchId);
-  if (ps.length < 2) {
+  const daily = await get('SELECT user_id, day FROM duel_daily_plays WHERE match_id = ?', [matchId]);
+  if (ps.length < (daily ? 1 : 2)) {
     await run("UPDATE duel_matches SET status = 'cancelled', end_reason = ?, finished_at = datetime('now') WHERE id = ?", [reason, matchId]);
     broadcast(matchId, { kind: 'finished', matchId, status: 'cancelled' });
     return null;
   }
 
   let winner = 0;
-  if (reason === 'forfeit') {
+  if (daily) {
+    winner = reason === 'complete' && ps[0]?.submitted_at ? ps[0].user_id : 0;
+  } else if (reason === 'forfeit') {
     const quitter = m.end_reason === 'creator' ? ps[0].user_id : (ps.find((p) => p.left_at) || {}).user_id;
     winner = ps.find((p) => p.user_id !== quitter)?.user_id || 0;
   } else if (reason === 'timeout') {
@@ -478,16 +488,30 @@ async function finalize(matchId, reason) {
       const played = !!p.submitted_at || p.user_id === winner;
       if (!played || p.rewarded_at) continue;
       const current = ratingOf(await get('SELECT * FROM duel_ratings WHERE user_id = ?', [p.user_id]));
-      const opponent = ps.find((x) => x.user_id !== p.user_id);
-      const oppRating = opponent ? ratingOf(await get('SELECT * FROM duel_ratings WHERE user_id = ?', [opponent.user_id])).rating : 1000;
-      const actual = winner === 0 ? 0.5 : winner === p.user_id ? 1 : 0;
-      const expected = 1 / (1 + Math.pow(10, (oppRating - current.rating) / 400));
-      const delta = Math.round(RATING_K * (actual - expected));
       const score = p.score || 0;
-      const won = winner === p.user_id;
-      const xp = Math.round(score / 10) + (won ? 20 : 0);
-      const coins = Math.round(score / 20) + (won ? 10 : 0);
-      const gems = won ? 5 : 1;
+      let xp, coins, gems, delta;
+      if (daily) {
+        if (p.user_id !== daily.user_id) continue;
+        xp = Math.min(30, Math.round(score / 10));
+        coins = Math.min(10, Math.round(score / 20));
+        gems = score >= 80 ? 2 : 0;
+        delta = 0;
+        const claimed = await run(
+          `INSERT OR IGNORE INTO duel_daily_rewards (user_id, day, match_id, score, xp, coins, gems)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`, [p.user_id, daily.day, matchId, score, xp, coins, gems],
+        );
+        if (!claimed.changes) continue;
+      } else {
+        const opponent = ps.find((x) => x.user_id !== p.user_id);
+        const oppRating = opponent ? ratingOf(await get('SELECT * FROM duel_ratings WHERE user_id = ?', [opponent.user_id])).rating : 1000;
+        const actual = winner === 0 ? 0.5 : winner === p.user_id ? 1 : 0;
+        const expected = 1 / (1 + Math.pow(10, (oppRating - current.rating) / 400));
+        delta = Math.round(RATING_K * (actual - expected));
+        const won = winner === p.user_id;
+        xp = Math.round(score / 10) + (won ? 20 : 0);
+        coins = Math.round(score / 20) + (won ? 10 : 0);
+        gems = won ? 5 : 1;
+      }
 
       const inserted = await run(
         `INSERT OR IGNORE INTO duel_payouts (match_id, user_id, xp, coins, gems, rating_delta, breakdown_json)
@@ -497,6 +521,16 @@ async function finalize(matchId, reason) {
       if (!inserted.changes) continue;
 
       await run('UPDATE users SET xp = xp + ? WHERE id = ?', [xp, p.user_id]);
+      const exists = await get('SELECT user_id FROM duel_ratings WHERE user_id = ?', [p.user_id]);
+      if (daily) {
+        if (exists) {
+          await run("UPDATE duel_ratings SET coins = coins + ?, gems = gems + ?, updated_at = datetime('now') WHERE user_id = ?", [coins, gems, p.user_id]);
+        } else {
+          await run('INSERT INTO duel_ratings (user_id, coins, gems) VALUES (?, ?, ?)', [p.user_id, coins, gems]);
+        }
+        continue;
+      }
+      const won = winner === p.user_id;
       const next = {
         rating: current.rating + delta,
         wins: current.wins + (won ? 1 : 0),
@@ -506,7 +540,6 @@ async function finalize(matchId, reason) {
         coins: current.coins + coins,
         gems: current.gems + gems,
       };
-      const exists = await get('SELECT user_id FROM duel_ratings WHERE user_id = ?', [p.user_id]);
       if (exists) {
         await run(
           `UPDATE duel_ratings SET rating = ?, wins = ?, losses = ?, ties = ?, duels = ?, coins = ?, gems = ?, updated_at = datetime('now') WHERE user_id = ?`,
@@ -617,6 +650,49 @@ function createDuelRouter({ authenticateToken }) {
     );
     if (current) throw fail(409, 'Finish your current duel before starting another.', 'match_in_progress');
   };
+
+  router.get('/daily', wrap(async (req, res) => {
+    const day = utcDay();
+    const play = await get('SELECT * FROM duel_daily_plays WHERE user_id = ? AND day = ?', [req.user.id, day]);
+    res.json({
+      day,
+      challenge: publicChallenge(dailyChallenge(day)),
+      played: !!play,
+      bestScore: play?.best_score || 0,
+      matchId: play?.match_id || null,
+    });
+  }));
+
+  router.post('/daily/start', wrap(async (req, res) => {
+    const day = utcDay();
+    const existing = await get('SELECT match_id FROM duel_daily_plays WHERE user_id = ? AND day = ?', [req.user.id, day]);
+    if (existing) {
+      const m = await get('SELECT status FROM duel_matches WHERE id = ?', [existing.match_id]);
+      return res.json({ matchId: existing.match_id, status: m?.status || 'finished' });
+    }
+    await assertNoLiveMatch(req.user.id);
+    let matchId;
+    await run('BEGIN IMMEDIATE');
+    try {
+      const created = await run(
+        `INSERT INTO duel_matches (mode, difficulty, format, status, challenge_json, created_by, starts_at, ends_at, end_reason)
+         VALUES ('code_race', 'easy', 'friend', 'active', ?, ?, datetime('now'), datetime('now', ?), 'daily')`,
+        [JSON.stringify(dailyChallenge(day)), req.user.id, `+${DURATIONS.easy} seconds`],
+      );
+      matchId = created.lastID;
+      await run(
+        'INSERT INTO duel_participants (match_id, user_id, last_seen_at) VALUES (?, ?, datetime(\'now\'))', [matchId, req.user.id],
+      );
+      await run(
+        'INSERT INTO duel_daily_plays (user_id, day, match_id) VALUES (?, ?, ?)', [req.user.id, day, matchId],
+      );
+      await run('COMMIT');
+    } catch (err) {
+      await run('ROLLBACK').catch(() => {});
+      throw err;
+    }
+    res.json({ matchId, status: 'active' });
+  }));
 
   router.get('/modes', wrap(async (req, res) => {
     res.json({
@@ -933,6 +1009,7 @@ function createDuelRouter({ authenticateToken }) {
   router.post('/:id/submit', wrap(async (req, res) => {
     const id = Number(req.params.id);
     const { m, p } = await myMatch(id, req.user.id);
+    const daily = await get('SELECT day FROM duel_daily_plays WHERE match_id = ?', [id]);
     if (m.status !== 'active') throw fail(409, 'This duel is no longer accepting answers.', 'match_not_active');
     if (p.submitted_at) throw fail(409, 'You have already submitted your final answer.', 'already_submitted');
     if (p.attempts >= MAX_ATTEMPTS) throw fail(429, 'You have used all 3 attempts.', 'too_many_attempts');
@@ -975,6 +1052,12 @@ function createDuelRouter({ authenticateToken }) {
          last_seen_at = datetime('now') WHERE match_id = ? AND user_id = ?`,
         [attempt, score, score, JSON.stringify(breakdown), isFinal ? 1 : 0, id, req.user.id],
       );
+      if (daily) {
+        await run(
+          'UPDATE duel_daily_plays SET best_score = MAX(best_score, ?) WHERE user_id = ? AND day = ?',
+          [score, req.user.id, daily.day],
+        );
+      }
       await run('COMMIT');
     } catch (err) {
       await run('ROLLBACK').catch(() => {});
@@ -983,7 +1066,8 @@ function createDuelRouter({ authenticateToken }) {
 
     const fresh = await get('SELECT * FROM duel_matches WHERE id = ?', [id]);
     const ps = await participantsOf(id);
-    const everyoneDone = ps.length === 2 && ps.every((x) => x.submitted_at);
+    const mine = await get('SELECT submitted_at FROM duel_participants WHERE match_id = ? AND user_id = ?', [id, req.user.id]);
+    const everyoneDone = daily ? !!mine?.submitted_at : ps.length === 2 && ps.every((x) => x.submitted_at);
     let final = null;
     if (everyoneDone) final = await finalize(id, 'complete');
     broadcast(id, { kind: 'submitted', matchId: id, userId: req.user.id, final: !!final });
