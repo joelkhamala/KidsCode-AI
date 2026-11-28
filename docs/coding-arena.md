@@ -24,6 +24,11 @@ Personal replay is available to each participant after a duel finishes. It retur
 the public challenge and only that child's own attempts. Hidden tests, answer keys,
 result nonces, opponent submissions and raw sandbox output stay server-side.
 
+A fixed catalogue of cosmetic looks can be bought with duel coins or gems from the
+Arena profile. Cosmetics are display-only: they never affect challenges, grading,
+ratings or rewards. A child owns each item once and equips at most one look, which is
+shown in the profile and match header.
+
 Modes:
 
 | Mode | What the child does |
@@ -45,7 +50,10 @@ Adult and guest accounts receive `403` / `401`. Errors use
 | `POST` | `/queue` | Join or create a quick match. `201`-style creation is returned as `202`; joining an active match returns `200`. |
 | `GET` | `/history` | Last 30 matches for the signed-in child. |
 | `GET` | `/leaderboard?period=all\|week\|month` | Rating or duel-XP leaderboard. |
-| `GET` | `/profile` | Rating, record, rank and arena badges. |
+| `GET` | `/profile` | Rating, record, rank, equipped look and arena badges. |
+| `GET` | `/cosmetics` | Catalogue, owned items, equipped item and coin/gem balance. |
+| `POST` | `/cosmetics/:id/buy` | Buy a cosmetic once; charges the chosen currency in a transaction. |
+| `POST` | `/cosmetics/:id/equip` | Equip an owned cosmetic; replaces the previous look. |
 | `POST` | `/invites` | Invite an accepted friend to a private duel. |
 | `GET` | `/invites` | Pending invitations for the signed-in child. |
 | `POST` | `/:id/accept` | Accept a private duel invitation. |
@@ -71,6 +79,8 @@ Created in `backend/database.js`:
 | `duel_submissions` | Individual attempts; `UNIQUE(match_id, user_id, attempt)`. |
 | `duel_ratings` | Rating, record, coins and gems per child. |
 | `duel_payouts` | One row per player per match; `PRIMARY KEY(match_id, user_id)` prevents duplicate rewards. |
+| `duel_user_cosmetics` | One row per owned cosmetic; `PRIMARY KEY(user_id, item_id)` prevents duplicate purchases. |
+| `duel_cosmetic_equipped` | One row per child; `user_id` is the primary key so only one look is equipped. |
 
 Private friend duels use the existing `friend` format and `waiting` status: the
 invitee is added with `ready_at = NULL` until they accept. Quick matchmaking only
@@ -141,10 +151,10 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 75 tests pass, including arena tests for quick and private friend matches,
+Backend: 76 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
-invitation authorization, Team Player, rewards, history, leaderboards, SSE events and
-participant-only replay.
+invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
+participant-only replay and cosmetic purchase/equip guards.
 
 Browser smoke tests covered:
 
@@ -154,3 +164,6 @@ Browser smoke tests covered:
   it from their Arena inbox, the inviter saw the active challenge, both submitted,
   the winner saw rewards, `Team Player` showed as unlocked, and Rematch created a
   new friend invite with the same opponent. The console stayed clean.
+- Replay and cosmetics: a finished duel opened a read-only replay with only the
+  player's own code; shop purchases and equipping succeeded in English and Kiswahili,
+  and the equipped look appeared in the profile. The console stayed clean.
