@@ -695,7 +695,7 @@ function initializeDatabase() {
 
       // Single-elimination brackets reuse normal duel matches; these tables hold
       // entry order, bracket slots and advancement state without touching the
-      // existing match constraints.
+      // existing match constraints. `format = 'quick'` keeps the existing CHECK.
       database.run(`
         CREATE TABLE IF NOT EXISTS duel_tournaments (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -752,6 +752,21 @@ function initializeDatabase() {
         CREATE TABLE IF NOT EXISTS duel_cosmetic_equipped (
           user_id INTEGER PRIMARY KEY,
           item_id TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+      `);
+
+      // Mission progress is derived from existing lesson, duel and code events;
+      // only the claim needs storing, keyed by UTC period for one reward per goal.
+      database.run(`
+        CREATE TABLE IF NOT EXISTS mission_claims (
+          user_id INTEGER NOT NULL,
+          mission_id TEXT NOT NULL,
+          period TEXT NOT NULL,
+          xp INTEGER NOT NULL DEFAULT 0,
+          progress INTEGER NOT NULL DEFAULT 0,
+          claimed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, mission_id, period),
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
       `);

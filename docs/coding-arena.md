@@ -42,6 +42,11 @@ The daily challenge is one deterministic Code Race puzzle per UTC date. A child 
 it solo with the normal three-attempt sandbox and can claim one capped reward per day;
 the server records the best score and ignores any client-supplied timer or score.
 
+Missions are server-defined daily and weekly goals shown on the Arena tab. Progress is
+counted from the child's existing lesson progress, finished Arena duels and saved code;
+the browser never sends progress or XP. Each goal pays once per UTC day or Monday-based
+UTC week, and the reward and user XP are written in one transaction.
+
 The Arena's AI practice card reuses the existing AI Coach endpoints rather than a
 second generator: a fresh adaptive question comes from `/api/ai/next`, the Explain
 button calls `/api/ai/explain`, and Coach insights appear on the profile tab via
@@ -83,6 +88,11 @@ Adult and guest accounts receive `403` / `401`. Errors use
 | `GET` | `/history` | Last 30 matches for the signed-in child. |
 | `GET` | `/leaderboard?period=all\|week\|month` | Rating or duel-XP leaderboard. |
 | `GET` | `/profile` | Rating, record, rank, equipped look and arena badges. |
+
+Missions use the same child JWT under `/api/missions`: `GET /` returns the current UTC
+period keys, goal definitions, derived progress and claim state; `POST /:id/claim`
+awards XP once for that goal and period (`409 mission_locked` before the target,
+`409 mission_claimed` on replay). Guests get `401` and adults get `403`.
 | `GET` | `/cosmetics` | Catalogue, owned items, equipped item and coin/gem balance. |
 | `POST` | `/cosmetics/:id/buy` | Buy a cosmetic once; charges the chosen currency in a transaction. |
 | `POST` | `/cosmetics/:id/equip` | Equip an owned cosmetic; replaces the previous look. |
@@ -119,6 +129,7 @@ Created in `backend/database.js`:
 | `duel_tournaments` | One bracket with mode, difficulty, status, winner and timestamps. |
 | `duel_tournament_players` | Entrants and seed order; `PRIMARY KEY(tournament_id, user_id)` prevents double entry. |
 | `duel_tournament_matches` | Seven bracket slots; each round/slot is keyed once and stores the created duel and winner. |
+| `mission_claims` | One auditable claim per `(user_id, mission_id, period)` with XP and progress at claim time. |
 
 Private friend duels use the existing `friend` format and `waiting` status: the
 invitee is added with `ready_at = NULL` until they accept. Quick matchmaking only
@@ -193,11 +204,12 @@ From `frontend-react/`:
 npm.cmd run build
 ```
 
-Backend: 80 tests pass, including arena tests for quick and private friend matches,
+Backend: 82 tests pass, including arena tests for quick and private friend matches,
 hidden tests, all four modes, quiz answer secrecy, duplicate queue, forfeit,
 invitation authorization, Team Player, rewards, history, leaderboards, SSE events,
 participant-only replay, cosmetic purchase/equip guards, deterministic daily play,
-AI practice answer-key secrecy, 2v2 friend-team authorization and eight-player bracket advancement.
+AI practice answer-key secrecy, 2v2 friend-team authorization, eight-player bracket
+advancement and once-per-period mission claims.
 
 Browser smoke tests covered:
 
@@ -222,3 +234,6 @@ Browser smoke tests covered:
 - Tournaments: a child started a bracket from the Arena, seven others joined, an outsider
   was denied bracket access, the bracket showed all four round-one pairs, and "Open my
   match" loaded the active duel. The console stayed clean.
+- Missions: the Arena card listed five goals with disabled claim buttons at 0 progress;
+  after a lesson was completed, the daily lesson claim enabled, awarded 20 XP and changed
+  to "Claimed" with no console errors.

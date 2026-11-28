@@ -267,6 +267,12 @@ export const duelAPI = {
   profile: () => api.get('/duels/profile'),
 };
 
+// Child missions: progress and rewards are computed on the server.
+export const missionAPI = {
+  list: () => api.get('/missions'),
+  claim: (id) => api.post(`/missions/${id}/claim`),
+};
+
 // ---------------------------------------------------------------------------
 // Adult learners - a separate cookie so an adult session and a children's
 // session can coexist in the same browser.

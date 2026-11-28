@@ -11,6 +11,7 @@ import DailyChallenge from '../components/duel/DailyChallenge';
 import AIPractice from '../components/duel/AIPractice';
 import TeamBattle from '../components/duel/TeamBattle';
 import Tournaments from '../components/duel/Tournaments';
+import Missions from '../components/duel/Missions';
 import { LearnerInsights } from '../components/ai/LearnerInsights';
 import { ArenaProfile, History, Leaderboard } from '../components/duel/DuelStats';
 
@@ -329,6 +330,7 @@ const CodingArena = () => {
         <div className="space-y-5">
           {!matchId && !match && (
             <>
+              <Missions busy={busy} onClaimed={() => { loadProgress(); refreshStats(); }} />
               <DailyChallenge onStart={openDaily} onReplay={setReplayId} busy={busy} />
               <AIPractice />
               <ModePicker modes={modes} selected={mode} onSelect={setMode} difficulty={difficulty} onDifficulty={setDifficulty} onStart={start} busy={busy} />

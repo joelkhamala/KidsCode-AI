@@ -12,6 +12,7 @@ const lessonChallenges = require('./lessonChallenges');
 const achievements = require('./achievements');
 const { createSocialRouter, createParentSocialRouter } = require('./social');
 const { createDuelRouter } = require('./duel');
+const { createMissionsRouter } = require('./missions');
 const { createAdultRouter, createCertificateVerifyRouter, ensureReady: ensureAdultCourse } = require('./adult');
 const aiEngine = require('./ai');
 const parentSupport = require('./parent-support');
@@ -3034,6 +3035,7 @@ app.post('/api/analytics/events', rateLimit({ prefix: 'analytics', max: 300 }), 
 // Built from the real learning records so the numbers match the rest of KidsCode.
 // =====================
 app.use('/api/duels', rateLimit({ prefix: 'duels', max: 300 }), createDuelRouter({ authenticateToken }));
+app.use('/api/missions', rateLimit({ prefix: 'missions', max: 300 }), createMissionsRouter({ authenticateToken }));
 app.use('/api/social', createSocialRouter({ authenticateToken }));
 // Parents: see their child's friends, remove one, switch friends/sharing on or off.
 app.use('/api/parent/social', createParentSocialRouter({ authenticateToken, requireParentAccount }));
